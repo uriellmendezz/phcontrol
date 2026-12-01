@@ -107,6 +107,9 @@ la app las pide al script (con token) y las cachea; la carpeta nunca se hace pú
 
 - **Toda escritura** va primero a IndexedDB y a una **cola** (en la misma transacción). La cola se procesa al guardar,
   al volver la conexión, al volver a la app y cada 60 s si hay pendientes; con errores reintenta con espera creciente (30 s → 5 min).
+- **Entre dispositivos**: con la app a la vista se buscan cambios cada minuto, y también al volver a ella. Si algo
+  no aparece, en el dispositivo donde se cargó usá Ajustes → *Sincronizar todo de nuevo* (vuelve a subir lo que falte).
+  Una fila borrada a mano en la hoja reaparece con esa opción: para borrar, hacelo desde la app.
 - **Indicador** en el header: *Sincronizado / Pendiente (N) / Sin conexión / Error / Sin conectar*. Tocalo para sincronizar o ver el detalle.
 - **Conflictos: gana el último en escribir**, comparando `actualizado_en`. El servidor descarta un registro más viejo que el
   suyo y devuelve el suyo; al bajar cambios, un registro remoto nunca pisa uno local que todavía está en la cola.

@@ -82,6 +82,12 @@ export async function applyRemote(entity, rec) {
   cache[entity].set(rec.id, rec);
 }
 
+/** Todos los registros, incluidos los eliminados (para comparar con la hoja). */
+export const allRaw = (entity) => [...(cache[entity]?.values() || [])];
+
+/** Vuelve a poner en la cola un registro tal como está, sin cambiar su fecha de actualización. */
+export const requeue = (entity, rec) => idb.putWithQueue(entity, rec, { entity, id: rec.id, t: new Date().toISOString() });
+
 /** Actualiza localmente sin encolar (p. ej. reemplazar referencia de foto ya subida). */
 export async function putLocal(entity, rec) {
   await idb.put(entity, rec);

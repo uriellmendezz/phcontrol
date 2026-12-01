@@ -140,7 +140,7 @@ export default async function ajustes(root, ctx) {
           <button class="btn btn-sm btn-danger" type="button" data-action="discard-failed">Descartar rechazados</button></div></div>` : ''}
         <div class="btn-row">
           <button class="btn btn-sm" type="button" data-action="sync" ${isConfigured() ? '' : 'disabled'}>${icon('refresh')}Forzar sincronización</button>
-          <button class="btn btn-sm btn-ghost" type="button" data-action="full" ${isConfigured() ? '' : 'disabled'}>Descargar todo de nuevo</button>
+          <button class="btn btn-sm btn-ghost" type="button" data-action="full" ${isConfigured() ? '' : 'disabled'}>Sincronizar todo de nuevo</button>
         </div>
       </div>`);
   }
@@ -217,9 +217,9 @@ export default async function ajustes(root, ctx) {
   });
   on(root, 'click', '[data-action="sync"]', () => syncNow());
   on(root, 'click', '[data-action="full"]', async () => {
-    if (!(await confirmDialog({ title: 'Descargar todo de nuevo', message: 'Se vuelven a bajar todos los registros de la hoja. Tus cambios pendientes se suben primero.', confirm: 'Descargar' }))) return;
+    if (!(await confirmDialog({ title: 'Sincronizar todo de nuevo', message: 'Compara este dispositivo con la hoja: baja todo y vuelve a subir lo que allá falte.', confirm: 'Sincronizar' }))) return;
     await fullResync();
-    toast('Datos actualizados desde la hoja');
+    toast('Sincronización completa');
   });
   on(root, 'click', '[data-action="discard-failed"]', async () => {
     if (!(await confirmDialog({ title: 'Descartar rechazados', message: 'Esos cambios quedan solo en el teléfono y no se reintentan. Revisá el error para corregir el dato.', confirm: 'Descartar', danger: true }))) return;

@@ -5,6 +5,9 @@
  *    fotos locales a Drive, luego se manda el registro completo (el más reciente).
  * 2) PULL: se piden los cambios del servidor desde el último cursor (`servidor_en`).
  *
+ * Se sincroniza al abrir, al volver a la app, al guardar y cada minuto mientras está a la vista,
+ * para recibir lo que se cargó en otros dispositivos.
+ *
  * Conflictos: "el último en escribir gana" según `actualizado_en`. El servidor descarta un
  * registro más viejo que el suyo y devuelve el suyo; acá se aplica. En el pull, un registro
  * remoto no pisa a uno local con cambios todavía en la cola.
@@ -12,16 +15,24 @@
 import { idb } from './db.js';
 import { call, isConfigured, isAuthError } from './api.js';
 import { ENTITIES, SHEET_TO_ENTITY, normalize, serialize } from './schema.js';
-import { emit, applyRemote, putLocal, getRaw, setWriteHook } from './store.js';
+import { emit, applyRemote, putLocal, getRaw, allRaw, requeue, setWriteHook } from './store.js';
 import { upload, isLocalRef } from './photos.js';
 
 const PHOTO_FIELDS = { visitas: ['foto_antes', 'foto_despues'], piletas: ['foto'] };
 const BATCH = 80;
+const CADA_MS = 60000;
+/**
+ * Cada bajada vuelve a pedir los últimos minutos: cubre lo que otro dispositivo estaba subiendo
+ * justo durante la bajada anterior, que si no quedaba salteado para siempre.
+ */
+const SOLAPE_MS = 5 * 60000;
 
 const status = { state: 'ok', pending: 0, error: '', lastSync: null, failed: [] };
 let running = null;
+let again = false; // hubo un pedido mientras se sincronizaba: hay que repetir
 let timer = null;
 let backoff = 0;
+let lastRun = 0;
 
 export const getStatus = () => ({ ...status });
 
@@ -42,32 +53,48 @@ export async function refreshPending() {
 }
 
 /** Programa una sincronización pronto (agrupa escrituras seguidas). */
-export function schedule(delay = 1500) {
+export function schedule(delay = 600) {
   clearTimeout(timer);
   refreshPending();
   timer = setTimeout(() => syncNow().catch(() => {}), delay);
 }
 setWriteHook(() => schedule());
 
-export function syncNow() {
-  if (running) return running;
-  running = doSync().finally(() => { running = null; });
+/** Con `quiet` (búsqueda periódica) no se muestra "Sincronizando…". */
+export function syncNow({ quiet = false } = {}) {
+  if (running) {
+    if (!quiet) again = true;
+    return running;
+  }
+  running = doSync(quiet).finally(() => {
+    running = null;
+    if (again) { again = false; schedule(300); }
+  });
   return running;
 }
 
-async function doSync() {
+async function doSync(quiet) {
   if (!isConfigured()) { await refreshPending(); return; }
   if (!navigator.onLine) { await refreshPending(); return; }
-  setStatus({ state: 'sincronizando', error: '' });
+  lastRun = Date.now();
+  if (!quiet) setStatus({ state: 'sincronizando', error: '' });
+  let changed = 0; // registros que llegaron de la hoja: solo entonces se redibujan las pantallas
   try {
-    const failed = await push();
-    await pull();
+    let failed = [];
+    let pushError = null;
+    try {
+      const sent = await push();
+      failed = sent.failed;
+      changed += sent.changed;
+    } catch (e) { pushError = e; }
+    // Aunque la subida falle, igual se bajan los cambios de los otros dispositivos.
+    changed += await pull();
+    if (pushError) throw pushError;
     backoff = 0;
     const lastSync = new Date().toISOString();
     await idb.kvSet('lastSync', lastSync);
     setStatus({ state: failed.length ? 'error' : 'ok', lastSync, failed, error: failed.length ? `${failed.length} registro(s) rechazados por la hoja` : '' });
     await refreshPending();
-    emit('change', { entity: '*' });
   } catch (e) {
     if (isAuthError(e)) emit('auth-expired', {});
     setStatus({ state: 'error', error: e.message || String(e) });
@@ -75,12 +102,14 @@ async function doSync() {
     backoff = Math.min(backoff ? backoff * 2 : 30000, 5 * 60000);
     clearTimeout(timer);
     timer = setTimeout(() => syncNow().catch(() => {}), backoff);
+  } finally {
+    if (changed) emit('change', { entity: '*' });
   }
 }
 
 async function push() {
   const queue = await idb.getAll('cola');
-  if (!queue.length) return [];
+  if (!queue.length) return { failed: [], changed: 0 };
   // Agrupa por registro: se manda una sola vez la versión actual.
   const byKey = new Map();
   for (const q of queue) {
@@ -90,6 +119,7 @@ async function push() {
   }
   const items = [...byKey.values()];
   const failed = [];
+  let changed = 0;
   for (let i = 0; i < items.length; i += BATCH) {
     const chunk = items.slice(i, i + BATCH);
     const ops = [];
@@ -97,7 +127,14 @@ async function push() {
     for (const it of chunk) {
       let rec = getRaw(it.entity, it.id) || await idb.get(it.entity, it.id);
       if (!rec) { await idb.delMany('cola', it.seqs); continue; }
-      rec = await uploadPhotosOf(it.entity, rec);
+      try {
+        rec = await uploadPhotosOf(it.entity, rec);
+      } catch (e) {
+        // Una foto que no sube no puede trabar al resto: queda en la cola y se reintenta.
+        if (isAuthError(e)) throw e;
+        failed.push({ entity: it.entity, id: it.id, error: `No se pudo subir la foto: ${e.message || e}` });
+        continue;
+      }
       ops.push({ entity: ENTITIES[it.entity].sheet, record: serialize(it.entity, rec) });
       sent.push(it);
     }
@@ -117,7 +154,10 @@ async function push() {
           const remote = normalize(it.entity, r.record);
           // Si el servidor tenía algo más nuevo, gana el servidor.
           if (r.skipped || !local || remote.actualizado_en >= local.actualizado_en) {
-            if (!(await hasNewerQueue(it))) await applyRemote(it.entity, { ...local, ...remote });
+            if (!(await hasNewerQueue(it))) {
+              await applyRemote(it.entity, { ...local, ...remote });
+              if (r.skipped) changed++;
+            }
           }
         }
       } else {
@@ -126,7 +166,7 @@ async function push() {
       }
     }
   }
-  return failed;
+  return { failed, changed };
 }
 
 /**
@@ -148,24 +188,24 @@ async function hasNewerQueue(it) {
 async function uploadPhotosOf(entity, rec) {
   const fields = PHOTO_FIELDS[entity];
   if (!fields) return rec;
-  let changed = false;
   const next = { ...rec };
   for (const f of fields) {
     if (isLocalRef(next[f])) {
       const fileId = await upload(next[f]);
       next[f] = fileId || '';
-      changed = true;
+      await putLocal(entity, { ...next }); // si falla la foto siguiente, esta no se vuelve a subir
     }
   }
-  if (changed) await putLocal(entity, next);
   return next;
 }
 
 async function pull() {
-  const since = await idb.kvGet('lastPull', '');
+  const lastPull = await idb.kvGet('lastPull', '');
+  const since = lastPull ? new Date(Date.parse(lastPull) - SOLAPE_MS).toISOString() : '';
   const res = await call('pull', { since }, { timeout: 90000 });
   const queue = await idb.getAll('cola');
   const pendingKeys = new Set(queue.map((q) => `${q.entity}|${q.id}`));
+  let changed = 0;
   for (const [sheet, rows] of Object.entries(res.data || {})) {
     const entity = SHEET_TO_ENTITY[sheet];
     if (!entity) continue;
@@ -173,12 +213,37 @@ async function pull() {
       if (!row.id || pendingKeys.has(`${entity}|${row.id}`)) continue;
       const remote = normalize(entity, row);
       const local = getRaw(entity, row.id);
+      // Lo que ya se había recibido vuelve a llegar por el margen: no se reescribe.
+      if (since && local && local.actualizado_en === remote.actualizado_en && local.servidor_en === remote.servidor_en) continue;
       if (!local || String(remote.actualizado_en) >= String(local.actualizado_en)) {
         await applyRemote(entity, remote);
+        changed++;
       }
     }
   }
+  if (!since && await reconcile(res.data || {}, pendingKeys)) again = true;
   await idb.kvSet('lastPull', res.now);
+  return changed;
+}
+
+/**
+ * Después de bajar TODO: lo que este dispositivo tiene y en la hoja falta (o está más viejo)
+ * vuelve a la cola. Recupera registros que se habían perdido en el camino.
+ */
+async function reconcile(data, pendingKeys) {
+  let n = 0;
+  for (const [sheet, rows] of Object.entries(data)) {
+    const entity = SHEET_TO_ENTITY[sheet];
+    if (!entity) continue;
+    const remotes = new Map(rows.map((r) => [r.id, r]));
+    for (const local of allRaw(entity)) {
+      if (pendingKeys.has(`${entity}|${local.id}`)) continue;
+      const remote = remotes.get(local.id);
+      const falta = remote ? String(local.actualizado_en) > String(remote.actualizado_en) : !local.eliminado;
+      if (falta) { await requeue(entity, local); n++; }
+    }
+  }
+  return n;
 }
 
 /** Descarta de la cola los registros rechazados (para destrabar la sincronización). */
@@ -190,8 +255,9 @@ export async function discardFailed() {
   await refreshPending();
 }
 
-/** Vuelve a bajar todo desde cero (útil al instalar en un dispositivo nuevo). */
+/** Baja todo desde cero y vuelve a subir lo que falte en la hoja. */
 export async function fullResync() {
+  if (running) await running; // la que está en curso volvería a guardar el cursor
   await idb.kvDel('lastPull');
   return syncNow();
 }
@@ -199,7 +265,7 @@ export async function fullResync() {
 export async function getQueue() { return idb.getAll('cola'); }
 
 /** Sube cuando cambia cómo se interpretan los datos: obliga a bajar todo de nuevo una vez. */
-const SYNC_VERSION = 3;
+const SYNC_VERSION = 4;
 
 export async function initSync() {
   if ((await idb.kvGet('syncVersion', 1)) < SYNC_VERSION) {
@@ -208,8 +274,19 @@ export async function initSync() {
   }
   window.addEventListener('online', () => { refreshPending(); schedule(500); });
   window.addEventListener('offline', () => refreshPending());
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') schedule(800); });
-  setInterval(() => { if (status.pending && navigator.onLine && !running) syncNow().catch(() => {}); }, 60000);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') schedule(300);
+    else if (status.pending) syncNow().catch(() => {}); // intenta subir antes de que el sistema pause la app
+  });
+  // En la PC se puede volver a la ventana sin que cambie la visibilidad.
+  const alVolver = () => { if (Date.now() - lastRun > 10000) schedule(300); };
+  window.addEventListener('focus', alVolver);
+  window.addEventListener('pageshow', alVolver);
+  // Aunque no haya nada para subir, a la vista se buscan los cambios de otros dispositivos.
+  setInterval(() => {
+    if (!navigator.onLine || running || (document.visibilityState !== 'visible' && !status.pending)) return;
+    syncNow({ quiet: !status.pending && status.state === 'ok' }).catch(() => {});
+  }, CADA_MS);
   idb.kvGet('lastSync').then((t) => setStatus({ lastSync: t }));
   refreshPending();
   schedule(1200);

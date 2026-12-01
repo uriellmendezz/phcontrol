@@ -328,18 +328,26 @@ function setup_() {
   return made;
 }
 
+/** Usa el mismo candado que push_: así no lee la hoja a medio escribir ni adelanta el cursor. */
 function pull_(since) {
-  setup_();
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var out = {};
-  var now = nowIso_();
-  Object.keys(SCHEMA).forEach(function (name) {
-    var rows = readSheet_(ss.getSheetByName(name)).rows;
-    out[name] = rows.filter(function (r) {
-      return !since || String(r.servidor_en || '') > String(since);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    setup_();
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var out = {};
+    var now = nowIso_();
+    Object.keys(SCHEMA).forEach(function (name) {
+      var rows = readSheet_(ss.getSheetByName(name)).rows;
+      out[name] = rows.filter(function (r) {
+        return !since || String(r.servidor_en || '') > String(since);
+      });
     });
-  });
-  return { ok: true, now: now, data: out };
+    return { ok: true, now: now, data: out };
+  } finally {
+    SpreadsheetApp.flush();
+    lock.releaseLock();
+  }
 }
 
 function push_(ops) {
@@ -365,6 +373,8 @@ function push_(ops) {
     });
     return { ok: true, now: nowIso_(), results: results };
   } finally {
+    // Sin flush, el siguiente en entrar podía no ver estas filas y escribir encima de una nueva.
+    SpreadsheetApp.flush();
     lock.releaseLock();
   }
 }
@@ -382,6 +392,7 @@ function upsert_(sh, table, rec) {
   var values = headers.map(function (h) { return toCell_(rec[h]); });
   // Siempre setValues sobre celdas en formato texto ('@'): appendRow convertía "18:00" en una hora de Sheets.
   var row = existingRow || (table.rows.length + 2);
+  if (row > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), 500); // la pestaña se llenó
   sh.getRange(row, 1, 1, headers.length).setNumberFormat('@').setValues([values]);
   if (existingRow) {
     table.rows[existingRow - 2] = rec;
