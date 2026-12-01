@@ -13,7 +13,7 @@ import { ESTADOS, RECURRENCIAS, overlaps, createSeries, updateOccurrence, series
 export default async function agendaForm(root, ctx) {
   const id = ctx.params.id;
   const item = id ? get('agenda', id) : null;
-  if (id && !item) { mount(root, errorState('No encontramos esa visita agendada.')); return; }
+  if (id && (!item || !get('clientes', item.cliente_id))) { mount(root, errorState('No encontramos esa visita agendada.')); return; }
   const cfg = settings();
   const draftKey = `agenda:${id || 'nueva'}`;
 

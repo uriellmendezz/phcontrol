@@ -10,17 +10,17 @@ import {
   today, addDays, addMonths, startOfWeek, startOfMonth, parseDate, monthTitle, longDate, dayShort, fdate,
   timeToMin, fullName, MESES_CORTOS, DIAS_CORTOS_LIST, capFirst
 } from '../util/format.js';
-import { ESTADOS, RECURRENCIAS, updateOccurrence } from '../domain/agenda.js';
+import { ESTADOS, RECURRENCIAS, updateOccurrence, turnos } from '../domain/agenda.js';
 import { toast } from '../ui/toast.js';
 
 const VISTAS = { dia: 'Día', semana: 'Semana', mes: 'Mes' };
 
 /** Eventos de un rango: turnos de agenda + visitas registradas sin turno. */
 function events(from, to) {
-  const ag = all('agenda').filter((a) => a.fecha >= from && a.fecha <= to).map((a) => ({
+  const ag = turnos().filter((a) => a.fecha >= from && a.fecha <= to).map((a) => ({
     kind: 'agenda', id: a.id, fecha: a.fecha, hora: a.hora || '09:00', dur: Number(a.duracion) || 45, estado: a.estado, cliente_id: a.cliente_id, ref: a
   }));
-  const vis = all('visitas').filter((v) => !v.agenda_id && v.fecha >= from && v.fecha <= to).map((v) => ({
+  const vis = all('visitas').filter((v) => get('clientes', v.cliente_id) && !v.agenda_id && v.fecha >= from && v.fecha <= to).map((v) => ({
     kind: 'visita', id: v.id, fecha: v.fecha, hora: v.hora || '09:00', dur: 45, estado: 'hecha', cliente_id: v.cliente_id, ref: v
   }));
   return [...ag, ...vis].sort((a, b) => `${a.fecha}${a.hora}`.localeCompare(`${b.fecha}${b.hora}`));

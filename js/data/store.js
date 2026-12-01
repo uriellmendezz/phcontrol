@@ -88,6 +88,31 @@ export async function putLocal(entity, rec) {
   cache[entity].set(rec.id, rec);
 }
 
+/* ---------- Clientes eliminados ---------- */
+
+export const clientesEliminados = () => [...(cache.clientes?.values() || [])]
+  .filter((c) => c.eliminado)
+  .sort((a, b) => String(b.actualizado_en).localeCompare(String(a.actualizado_en))); // el último borrado primero
+
+/**
+ * Restaura un cliente junto con las piletas y los turnos que se borraron al eliminarlo.
+ * Esos borrados ocurren justo antes que el del cliente: se reconocen por la hora, así no
+ * reviven piletas o turnos que habías borrado a mano antes.
+ */
+export async function restoreCliente(id) {
+  const c = getRaw('clientes', id);
+  if (!c?.eliminado) return null;
+  const borrado = Date.parse(c.actualizado_en);
+  const enCascada = (r) => {
+    const antes = borrado - Date.parse(r.actualizado_en);
+    return r.eliminado && r.cliente_id === id && antes >= 0 && antes <= 60000;
+  };
+  const hijos = ['piletas', 'agenda'].map((e) => [e, [...cache[e].values()].filter(enCascada)]);
+  const rec = await save('clientes', c);
+  for (const [entity, list] of hijos) await saveMany(entity, list);
+  return rec;
+}
+
 /* ---------- Consultas de dominio frecuentes ---------- */
 
 export const clientes = () => all('clientes').sort((a, b) => `${a.nombre} ${a.apellido}`.localeCompare(`${b.nombre} ${b.apellido}`, 'es'));

@@ -74,11 +74,11 @@ export default async function mapa(root, ctx) {
     const faltan = sinGeo();
     mount(root.querySelector('#sin-geo'), faltan.length ? html`
       <section class="section">
-        <div class="section-head"><h2 class="section-title">Sin ubicación (${faltan.length})</h2></div>
-        <p class="small muted" style="margin-bottom:8px">Entrá a cada cliente → Editar → "Usar mi ubicación actual" o pegá su enlace de Google Maps.</p>
+        <div class="section-head"><h2 class="section-title">Sin punto en el mapa (${faltan.length})</h2></div>
+        <p class="small muted" style="margin-bottom:8px">Para que aparezcan acá hacen falta coordenadas: entrá a cada cliente → Editar → "Usar mi ubicación actual". Un enlace corto sirve para "Ir", pero no las trae.</p>
         <div class="list">${faltan.map((c) => html`<a class="list-item" href="#/clientes/${c.id}/editar">
           <span class="avatar">${icon('pin')}</span>
-          <div class="li-main"><div class="li-title">${fullName(c)}</div><div class="li-sub">${c.direccion || 'Sin dirección'}</div></div>
+          <div class="li-main"><div class="li-title">${fullName(c)}</div><div class="li-sub">${c.maps_url ? 'Tiene enlace de Maps' : c.direccion || 'Sin dirección'}</div></div>
           ${icon('chevron', 'li-chevron')}</a>`)}</div>
       </section>` : (pts.length ? '' : html`<p class="small muted" style="margin-top:12px">Todavía no hay clientes cargados.</p>`));
   }

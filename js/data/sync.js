@@ -106,7 +106,11 @@ async function push() {
     for (let j = 0; j < sent.length; j++) {
       const r = res.results[j];
       const it = sent[j];
-      if (r?.ok) {
+      const sinColumna = r?.ok && camposPerdidos(ops[j].record, r.record);
+      if (sinColumna) {
+        // Queda en la cola: se reintenta solo y llega a la hoja cuando se actualice el script.
+        failed.push({ entity: it.entity, id: it.id, error: sinColumna });
+      } else if (r?.ok) {
         await idb.delMany('cola', it.seqs);
         if (r.record) {
           const local = getRaw(it.entity, it.id);
@@ -122,6 +126,16 @@ async function push() {
     }
   }
   return failed;
+}
+
+/**
+ * Un Apps Script desactualizado descarta sin avisar las columnas que no conoce. Si pasara con un
+ * dato cargado, el registro no se puede dar por sincronizado: el pull siguiente lo borraría.
+ */
+const CAMPOS_NUEVOS = ['maps_url'];
+function camposPerdidos(sent, received) {
+  const falta = received && CAMPOS_NUEVOS.some((f) => sent[f] && received[f] === undefined);
+  return falta ? 'Falta actualizar el Apps Script para guardar el enlace de Maps.' : '';
 }
 
 async function hasNewerQueue(it) {

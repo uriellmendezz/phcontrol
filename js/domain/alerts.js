@@ -1,7 +1,7 @@
 /** Alertas del inicio: stock bajo, clientes sin visitar, turnos vencidos, cobros pendientes y lluvia. */
 import { all, get } from '../data/store.js';
 import { today, diffDays, fullName, money, relDay, fdate } from '../util/format.js';
-import { overdue } from './agenda.js';
+import { overdue, turnos } from './agenda.js';
 import { debts } from './stats.js';
 
 export function computeAlerts(cfg, fc) {
@@ -70,7 +70,7 @@ export function computeAlerts(cfg, fc) {
     const umbral = Number(cfg.clima.umbral_lluvia) || 60;
     const lluvia = fc.days.slice(0, 3).filter((x) => Number(x.prob) >= umbral);
     if (lluvia.length) {
-      const visitas = all('agenda').filter((a) => (a.estado === 'pendiente' || a.estado === 'reprogramada') && lluvia.some((l) => l.date === a.fecha)).length;
+      const visitas = turnos().filter((a) => (a.estado === 'pendiente' || a.estado === 'reprogramada') && lluvia.some((l) => l.date === a.fecha)).length;
       out.push({
         level: 'warn', ic: 'rain', href: '#/calendario',
         title: `Lluvia probable ${lluvia.map((l) => `${relDay(l.date).toLowerCase()} (${l.prob} %)`).join(', ')}`,

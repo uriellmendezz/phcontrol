@@ -131,6 +131,7 @@ export function mapsHref(c) {
   if (c.lat !== '' && c.lng !== '' && c.lat != null && c.lng != null && !isNaN(c.lat) && !isNaN(c.lng)) {
     return `https://www.google.com/maps/dir/?api=1&destination=${Number(c.lat)},${Number(c.lng)}`;
   }
+  if (/^https?:\/\//i.test(c.maps_url || '')) return c.maps_url; // enlace compartido, sin coordenadas
   const q = [c.direccion, c.barrio, 'Córdoba, Argentina'].filter(Boolean).join(', ');
   return c.direccion ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}` : '';
 }

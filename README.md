@@ -110,7 +110,8 @@ la app las pide al script (con token) y las cachea; la carpeta nunca se hace pú
 - **Indicador** en el header: *Sincronizado / Pendiente (N) / Sin conexión / Error / Sin conectar*. Tocalo para sincronizar o ver el detalle.
 - **Conflictos: gana el último en escribir**, comparando `actualizado_en`. El servidor descarta un registro más viejo que el
   suyo y devuelve el suyo; al bajar cambios, un registro remoto nunca pisa uno local que todavía está en la cola.
-- **Borrados**: son lógicos (`eliminado = TRUE`) para que viajen a la hoja y a otros dispositivos.
+- **Borrados**: son lógicos (`eliminado = TRUE`) para que viajen a la hoja y a otros dispositivos. Un cliente eliminado
+  deja de verse en la agenda y se puede restaurar desde Clientes → Eliminados (vuelven sus piletas y turnos).
 - **Edición manual de la hoja**: el trigger `onEdit` actualiza `actualizado_en` y `servidor_en`, así la app baja el cambio.
 - **Borradores**: los formularios (visita, cliente, pileta, agenda) se guardan mientras escribís y se recuperan si se cierra la app.
 - **iOS** puede borrar el almacenamiento de una PWA poco usada: la app pide almacenamiento persistente, avisa antes de cerrar
@@ -224,7 +225,7 @@ Antes del primer push, revisá con `git status` que **no** aparezcan `Entregas/`
 
 - **No probé el Apps Script contra tu cuenta** (necesita tu Google). Sí probé la app completa en local: alta de cliente con pileta y coordenadas, agenda semanal con detección de solapamiento, calculadora, registro desde la calculadora con descuento de stock, borrado con devolución de stock, tarjeta exportable (1080 px) y apertura offline con el servidor apagado.
 - **Compartir archivos** (`navigator.share` con imagen) funciona en Safari iOS 15+; en navegadores de escritorio que no lo soportan aparece solo "Descargar".
-- **Enlaces cortos de Maps** (`maps.app.goo.gl`) no se pueden resolver desde el navegador: abrilos y pegá el enlace largo.
+- **Enlaces cortos de Maps** (`maps.app.goo.gl`) se guardan tal cual y "Ir" los abre, pero el navegador no puede sacarles las coordenadas: ese cliente no aparece en el mapa de la app ni tiene clima propio. Para eso usá "Usar mi ubicación actual" o un enlace largo.
 - Apps Script tiene cuotas diarias gratuitas (sobradas para un solo usuario) y cada llamada tarda 1–3 s.
 - El borrado de una visita devuelve los productos al stock; editar un producto de Stock no recalcula visitas pasadas.
 - Si editás la hoja a mano, respetá los formatos: fechas `AAAA-MM-DD`, horas `HH:MM`, decimales con punto.
