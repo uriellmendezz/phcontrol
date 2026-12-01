@@ -6,7 +6,7 @@
  * - Apps Script: nunca se cachea (los datos viven en IndexedDB).
  * Al publicar cambios, subí VERSION para que los iPhones reciban la actualización.
  */
-const VERSION = 'v2.2.0';
+const VERSION = 'v2.3.0';
 // El prefijo "phcontrol-" es histórico: se mantiene para que la limpieza borre las cachés viejas.
 const SHELL = `phcontrol-shell-${VERSION}`;
 const RUNTIME = 'phcontrol-runtime';
@@ -30,6 +30,7 @@ const ASSETS = [
   './js/ui/components.js',
   './js/ui/charts.js',
   './js/ui/share-card.js',
+  './js/ui/trabajo-fields.js',
   './js/util/format.js',
   './js/util/geo.js',
   './js/util/libs.js',
@@ -48,10 +49,12 @@ const ASSETS = [
   './js/domain/stats.js',
   './js/domain/weather.js',
   './js/domain/alerts.js',
+  './js/domain/trabajos.js',
   './js/views/inicio.js',
   './js/views/visitas.js',
   './js/views/visita-form.js',
   './js/views/visita-detalle.js',
+  './js/views/trabajo-detalle.js',
   './js/views/agenda-form.js',
   './js/views/calendario.js',
   './js/views/clientes.js',

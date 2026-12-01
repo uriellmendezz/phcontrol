@@ -12,16 +12,17 @@ import {
 } from '../util/format.js';
 import { ESTADOS, RECURRENCIAS, updateOccurrence, turnos } from '../domain/agenda.js';
 import { toast } from '../ui/toast.js';
+import { tipoInfo, tipoCorto } from '../domain/trabajos.js';
 
 const VISTAS = { dia: 'Día', semana: 'Semana', mes: 'Mes' };
 
 /** Eventos de un rango: turnos de agenda + visitas registradas sin turno. */
 function events(from, to) {
   const ag = turnos().filter((a) => a.fecha >= from && a.fecha <= to).map((a) => ({
-    kind: 'agenda', id: a.id, fecha: a.fecha, hora: a.hora || '09:00', dur: Number(a.duracion) || 45, estado: a.estado, cliente_id: a.cliente_id, ref: a
+    kind: 'agenda', id: a.id, tipo: a.tipo, fecha: a.fecha, hora: a.hora || '09:00', dur: Number(a.duracion) || 45, estado: a.estado, cliente_id: a.cliente_id, ref: a
   }));
   const vis = all('visitas').filter((v) => get('clientes', v.cliente_id) && !v.agenda_id && v.fecha >= from && v.fecha <= to).map((v) => ({
-    kind: 'visita', id: v.id, fecha: v.fecha, hora: v.hora || '09:00', dur: 45, estado: 'hecha', cliente_id: v.cliente_id, ref: v
+    kind: 'visita', id: v.id, tipo: v.tipo, fecha: v.fecha, hora: v.hora || '09:00', dur: 45, estado: 'hecha', cliente_id: v.cliente_id, ref: v
   }));
   return [...ag, ...vis].sort((a, b) => `${a.fecha}${a.hora}`.localeCompare(`${b.fecha}${b.hora}`));
 }
@@ -81,8 +82,8 @@ export default async function calendario(root, ctx) {
   function block(e, style) {
     const c = get('clientes', e.cliente_id);
     const st = ESTADOS[e.estado] || ESTADOS.pendiente;
-    return html`<button type="button" class="ev ev-${e.estado}" style="${style};--ev:${st.color}" data-ev="${e.kind}:${e.id}" aria-label="${e.hora} ${fullName(c)}, ${st.label}">
-      <span class="ev-time">${e.hora}</span><span class="ev-name">${fullName(c)}</span>
+    return html`<button type="button" class="ev ev-${e.estado} ${e.tipo === 'vaciado' ? 'ev-vaciado' : ''}" style="${style};--ev:${st.color}" data-ev="${e.kind}:${e.id}" aria-label="${e.hora} ${fullName(c)}, ${tipoInfo(e.tipo).label}, ${st.label}">
+      <span class="ev-time">${e.hora}</span>${e.tipo ? html`<span class="ev-tipo">${tipoCorto(e.tipo)}</span>` : ''}<span class="ev-name">${fullName(c)}</span>
     </button>`;
   }
 
@@ -129,7 +130,7 @@ export default async function calendario(root, ctx) {
         const de = evs.filter((e) => e.fecha === d);
         return html`<button type="button" class="mg-cell ${d.slice(0, 7) !== m ? 'out' : ''} ${d === t ? 'is-today' : ''} ${d === fecha ? 'is-sel' : ''}" data-pick="${d}" aria-label="${fdate(d)}: ${de.length} visitas">
           <span class="mg-num">${parseDate(d).getUTCDate()}</span>
-          <span class="mg-dots">${de.slice(0, 4).map((e) => html`<i style="background:${(ESTADOS[e.estado] || ESTADOS.pendiente).color}"></i>`)}</span>
+          <span class="mg-dots">${de.slice(0, 4).map((e) => html`<i class="${e.tipo === 'vaciado' ? 'dot-vaciado' : ''}" style="background:${(ESTADOS[e.estado] || ESTADOS.pendiente).color}"></i>`)}</span>
         </button>`;
       })}</div>
     </div>
@@ -139,7 +140,7 @@ export default async function calendario(root, ctx) {
         const st = ESTADOS[e.estado] || ESTADOS.pendiente;
         return html`<button type="button" class="list-item" data-ev="${e.kind}:${e.id}" style="text-align:left;width:100%">
           <span class="dot" style="background:${st.color}"></span>
-          <div class="li-main"><div class="li-title">${e.hora} · ${fullName(c)}</div><div class="li-sub">${c?.direccion || ''}</div></div>
+          <div class="li-main"><div class="li-title">${e.hora} · ${fullName(c)}</div><div class="li-sub">${[tipoInfo(e.tipo).label, c?.direccion].filter(Boolean).join(' · ')}</div></div>
           <span class="badge ${st.badge}">${st.label}</span></button>`;
       })}</div>` : html`<p class="muted small">Sin visitas este día.</p>`}
     </div>`;
@@ -162,7 +163,7 @@ export default async function calendario(root, ctx) {
         <div class="segmented" role="group" aria-label="Vista del calendario" style="margin-top:12px">
           ${Object.entries(VISTAS).map(([k, l]) => html`<button type="button" data-vista="${k}" aria-pressed="${k === vista}">${l}</button>`)}
         </div>
-        <div class="legend">${Object.values(ESTADOS).map((s) => html`<span><i style="background:${s.color}"></i>${s.label}</span>`)}</div>
+        <div class="legend">${Object.values(ESTADOS).map((s) => html`<span><i style="background:${s.color}"></i>${s.label}</span>`)}<span><i class="key-vaciado"></i>Vaciado</span></div>
       </div>
       <div class="cal-body" id="cal-body">
         ${vista === 'mes' ? monthGrid(r, evs) : hourGrid(days, evs, vista === 'semana')}
@@ -202,10 +203,11 @@ export default async function calendario(root, ctx) {
       title: fullName(c),
       content: html`
         <p class="muted">${capFirst(longDate(a.fecha))} · ${a.hora} h · ${a.duracion || '?'} min</p>
-        <p style="margin-top:6px"><span class="badge ${st.badge}">${st.label}</span> ${a.serie_id ? html`<span class="badge">${icon('repeat')} ${RECURRENCIAS[a.recurrencia]}</span>` : ''}</p>
+        <p style="margin-top:6px"><span class="badge ${a.tipo === 'vaciado' ? 'warn' : ''}">${tipoInfo(a.tipo).label}</span> <span class="badge ${st.badge}">${st.label}</span> ${a.serie_id && a.tipo !== 'vaciado' ? html`<span class="badge">${icon('repeat')} ${RECURRENCIAS[a.recurrencia]}</span>` : ''}</p>
+        ${a.tipo === 'vaciado' && get('trabajos', a.trabajo_id) ? html`<p style="margin-top:6px"><a class="section-link" href="#/trabajos/${a.trabajo_id}">Ver el vaciado completo →</a></p>` : ''}
         ${c?.direccion ? html`<p class="small" style="margin-top:10px">${c.direccion}${c.barrio ? `, ${c.barrio}` : ''}</p>` : ''}
         ${a.notas ? html`<p class="small muted" style="margin-top:6px;white-space:pre-wrap">${a.notas}</p>` : ''}
-        ${quickActions(c, { waText: `Hola ${c?.nombre || ''}! Voy en camino para el mantenimiento de la pileta.` })}
+        ${quickActions(c, { waText: `Hola ${c?.nombre || ''}! Voy en camino para ${a.tipo === 'vaciado' ? 'el vaciado' : 'el mantenimiento'} de la pileta.` })}
         <div class="stack" style="margin-top:16px">
           ${a.estado !== 'hecha' ? html`<a class="btn btn-block" href="#/visitas/nueva?agenda=${a.id}">${icon('check')}Registrar visita</a>` : a.visita_id ? html`<a class="btn btn-block btn-ghost" href="#/visitas/${a.visita_id}">Ver registro de la visita</a>` : ''}
           <a class="btn btn-block btn-ghost" href="#/agenda/${a.id}">${icon('clock')}Reprogramar / editar</a>
@@ -239,5 +241,5 @@ export default async function calendario(root, ctx) {
   }, { passive: true });
 
   render();
-  ctx.onChange(render, ['agenda', 'visitas', 'clientes', '*']);
+  ctx.onChange(render, ['agenda', 'visitas', 'clientes', 'trabajos', '*']);
 }

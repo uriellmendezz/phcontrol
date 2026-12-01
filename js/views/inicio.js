@@ -10,6 +10,7 @@ import { computeAlerts } from '../domain/alerts.js';
 import { incomeChart } from '../ui/charts.js';
 import { greeting, longDate, today, relDay, fullName, money, dayShort, fdatetime, capFirst } from '../util/format.js';
 import { isConfigured } from '../data/api.js';
+import { tipoInfo } from '../domain/trabajos.js';
 
 let periodo = 'mes';
 
@@ -82,8 +83,9 @@ export default async function inicio(root, ctx) {
         <span class="xsmall muted" data-rain="${a.id}">${day && day.prob !== null ? html`${icon('rain')} ${day.prob} %` : ''}</span>
       </div>
       <a class="dest-name" href="#/agenda/${a.id}">${fullName(c)}</a>
+      ${a.tipo ? html`<p style="margin-top:4px"><span class="badge ${a.tipo === 'vaciado' ? 'warn' : 'info'}">${tipoInfo(a.tipo).label}</span></p>` : ''}
       <p class="card-sub ellipsis">${c?.direccion || 'Sin dirección'}${c?.barrio ? ` · ${c.barrio}` : ''}</p>
-      ${quickActions(c, { waText: `Hola ${c?.nombre || ''}! Te escribo de ${cfg().negocio.nombre}: voy en camino para el mantenimiento de la pileta.` })}
+      ${quickActions(c, { waText: `Hola ${c?.nombre || ''}! Te escribo de ${cfg().negocio.nombre}: voy en camino para ${a.tipo === 'vaciado' ? 'el vaciado' : 'el mantenimiento'} de la pileta.` })}
       <a class="btn btn-sm btn-soft btn-block" style="margin-top:8px" href="#/visitas/nueva?agenda=${a.id}">${icon('check')}Registrar visita</a>
     </article>`;
   }
@@ -119,8 +121,9 @@ export default async function inicio(root, ctx) {
         <div class="grid-2" style="margin-top:16px">
           <div class="stat"><span class="stat-label"><span class="dot" style="background:var(--chart-1)"></span> Visitas</span><span class="strong mono">${money(cur.visitas)}</span><span class="xsmall muted">${cur.cantidadVisitas} visita${cur.cantidadVisitas === 1 ? '' : 's'}</span></div>
           <div class="stat"><span class="stat-label"><span class="dot" style="background:var(--chart-2)"></span> Químicos</span><span class="strong mono">${money(cur.ventas)}</span></div>
+          <div class="stat"><span class="stat-label"><span class="dot" style="background:var(--chart-3)"></span> Vaciados</span><span class="strong mono">${money(cur.vaciados)}</span></div>
         </div>
-        <div class="chart-box" style="margin-top:16px"><canvas id="income-chart" role="img" aria-label="Gráfico de ingresos por visitas y químicos"></canvas></div>
+        <div class="chart-box" style="margin-top:16px"><canvas id="income-chart" role="img" aria-label="Gráfico de ingresos por visitas, químicos y vaciados"></canvas></div>
       </div>
       <a class="card tap" href="#/visitas?pago=pendiente" style="margin-top:12px">
         <div class="row-between"><div><p class="stat-label">Deudas pendientes de cobro</p><p class="stat-value" style="font-size:var(--fs-xl);color:${deudas.total ? 'var(--danger)' : 'inherit'}">${money(deudas.total)}</p></div>${icon('chevron', 'li-chevron')}</div>

@@ -4,11 +4,14 @@ import { pageHead, emptyState, rangeStatus } from '../ui/components.js';
 import { all, get, clientes, byDateDesc } from '../data/store.js';
 import { settings } from '../data/settings.js';
 import { fdate, fullName, money, num, monthTitle } from '../util/format.js';
+import { TIPOS, tipoCorto, porCobrar, estadoTrabajo } from '../domain/trabajos.js';
 
 const PAGO = { pagado: ['Pagado', 'ok'], pendiente: ['Pendiente', 'danger'], sin_cargo: ['Sin cargo', ''] };
 
 export default async function visitas(root, ctx) {
-  const f = { cliente: ctx.query.cliente || '', desde: ctx.query.desde || '', hasta: ctx.query.hasta || '', pago: ctx.query.pago || '' };
+  const f = { cliente: ctx.query.cliente || '', desde: ctx.query.desde || '', hasta: ctx.query.hasta || '', pago: ctx.query.pago || '', tipo: ctx.query.tipo || '' };
+  // En el filtro, mantenimiento (tipo vacío) necesita un valor propio para distinguirlo de "todos".
+  const FILTRO_TIPOS = [['', 'Todo tipo'], ...Object.keys(TIPOS).map((k) => [k || 'mantenimiento', tipoCorto(k)])];
 
   function list() {
     return all('visitas')
@@ -16,20 +19,43 @@ export default async function visitas(root, ctx) {
       .filter((v) => !f.desde || v.fecha >= f.desde)
       .filter((v) => !f.hasta || v.fecha <= f.hasta)
       .filter((v) => !f.pago || v.estado_pago === f.pago)
+      .filter((v) => !f.tipo || (v.tipo || 'mantenimiento') === f.tipo)
       .sort(byDateDesc);
+  }
+
+  /** Los vaciados se cobran aparte: se muestran al filtrar por "Vaciado" o por estado de pago. */
+  function listTrabajos() {
+    if (f.tipo !== 'vaciado' && !(f.pago && !f.tipo)) return [];
+    return all('trabajos')
+      .filter((t) => !f.cliente || t.cliente_id === f.cliente)
+      .filter((t) => !f.desde || t.fecha >= f.desde)
+      .filter((t) => !f.hasta || t.fecha <= f.hasta)
+      .filter((t) => !f.pago || (f.pago === 'pendiente' ? porCobrar(t) : t.estado_pago === 'pagado'))
+      .sort(byDateDesc);
+  }
+
+  function trabajosBlock(trabajos) {
+    if (!trabajos.length) return '';
+    return html`<h3 class="list-month">Vaciados · ${money(trabajos.reduce((s, t) => s + (Number(t.monto) || 0), 0))}</h3>
+      <div class="list" style="margin-bottom:16px">${trabajos.map((t) => html`<a class="list-item" href="#/trabajos/${t.id}">
+        <div class="li-main"><div class="li-title">${fullName(get('clientes', t.cliente_id))}</div><div class="li-sub">Desde el ${fdate(t.fecha)}</div></div>
+        <div class="right"><div class="strong mono">${t.monto !== '' ? money(t.monto) : ''}</div><span class="badge ${estadoTrabajo(t).badge}">${estadoTrabajo(t).label}</span></div>
+      </a>`)}</div>`;
   }
 
   function renderList() {
     const items = list();
     const rangos = settings().rangos;
     const box = root.querySelector('#vis-list');
+    const trabajos = listTrabajos();
     if (!items.length) {
-      mount(box, emptyState({ ic: 'tube', title: 'No hay visitas', text: Object.values(f).some(Boolean) ? 'Probá cambiando los filtros.' : 'Registrá tu primera visita.', action: { label: 'Registrar visita', href: '#/visitas/nueva', icon: 'plus' } }));
+      mount(box, trabajos.length ? trabajosBlock(trabajos) : emptyState({ ic: 'tube', title: 'No hay visitas', text: Object.values(f).some(Boolean) ? 'Probá cambiando los filtros.' : 'Registrá tu primera visita.', action: { label: 'Registrar visita', href: '#/visitas/nueva', icon: 'plus' } }));
       return;
     }
     const total = items.reduce((s, v) => s + (Number(v.monto) || 0), 0);
     let lastMonth = '';
     mount(box, html`
+      ${trabajosBlock(trabajos)}
       <p class="small muted" style="margin-bottom:8px">${items.length} visita${items.length > 1 ? 's' : ''} · ${money(total)}</p>
       <div class="list">${items.map((v) => {
         const m = v.fecha.slice(0, 7);
@@ -44,11 +70,12 @@ export default async function visitas(root, ctx) {
             <div class="li-title">${fullName(c)}</div>
             <div class="li-sub">${fdate(v.fecha)}${v.hora ? ` · ${v.hora}` : ''}</div>
             <div class="row" style="gap:6px;margin-top:6px">
+              ${v.tipo ? html`<span class="badge ${v.tipo === 'vaciado' ? 'warn' : 'info'}">${tipoCorto(v.tipo)}</span>` : ''}
               ${v.ph !== '' ? html`<span class="badge ${ph}">pH ${num(v.ph)}</span>` : ''}
               ${v.cloro !== '' ? html`<span class="badge ${cl}">Cl ${num(v.cloro)}</span>` : ''}
             </div>
           </div>
-          <div class="right"><div class="strong mono">${v.monto !== '' ? money(v.monto) : ''}</div><span class="badge ${pc}">${pl}</span></div>
+          <div class="right"><div class="strong mono">${v.monto !== '' ? money(v.monto) : ''}</div>${v.tipo === 'vaciado' ? '' : html`<span class="badge ${pc}">${pl}</span>`}</div>
         </a>`;
       })}</div>`);
   }
@@ -61,6 +88,9 @@ export default async function visitas(root, ctx) {
       <div class="grid-2">
         <div class="field"><label for="f-desde">Desde</label><input class="input" type="date" id="f-desde" name="desde" value="${f.desde}"></div>
         <div class="field"><label for="f-hasta">Hasta</label><input class="input" type="date" id="f-hasta" name="hasta" value="${f.hasta}"></div>
+      </div>
+      <div class="chips" role="group" aria-label="Tipo de trabajo">
+        ${FILTRO_TIPOS.map(([k, l]) => html`<button type="button" class="chip" data-tipo="${k}" aria-pressed="${f.tipo === k}">${l}</button>`)}
       </div>
       <div class="chips" role="group" aria-label="Estado de pago">
         ${[['', 'Todas'], ['pendiente', 'Pendientes de cobro'], ['pagado', 'Pagadas']].map(([k, l]) => html`<button type="button" class="chip" data-pago="${k}" aria-pressed="${f.pago === k}">${l}</button>`)}
@@ -79,6 +109,11 @@ export default async function visitas(root, ctx) {
     root.querySelectorAll('[data-pago]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
     renderList();
   });
+  on(root, 'click', '[data-tipo]', (e, b) => {
+    f.tipo = b.dataset.tipo;
+    root.querySelectorAll('[data-tipo]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    renderList();
+  });
   renderList();
-  ctx.onChange(renderList, ['visitas', 'clientes', '*']);
+  ctx.onChange(renderList, ['visitas', 'clientes', 'trabajos', '*']);
 }

@@ -121,7 +121,8 @@ async function push() {
           }
         }
       } else {
-        failed.push({ entity: it.entity, id: it.id, error: r?.error || 'Error desconocido' });
+        const error = r?.error || 'Error desconocido';
+        failed.push({ entity: it.entity, id: it.id, error: /Entidad desconocida/.test(error) ? FALTA_SCRIPT : error });
       }
     }
   }
@@ -132,10 +133,11 @@ async function push() {
  * Un Apps Script desactualizado descarta sin avisar las columnas que no conoce. Si pasara con un
  * dato cargado, el registro no se puede dar por sincronizado: el pull siguiente lo borraría.
  */
-const CAMPOS_NUEVOS = ['maps_url'];
+const CAMPOS_NUEVOS = ['maps_url', 'tipo', 'trabajo_id'];
+const FALTA_SCRIPT = 'Falta actualizar el Apps Script. No descartes este cambio: se sube solo al actualizarlo.';
 function camposPerdidos(sent, received) {
   const falta = received && CAMPOS_NUEVOS.some((f) => sent[f] && received[f] === undefined);
-  return falta ? 'Falta actualizar el Apps Script para guardar el enlace de Maps.' : '';
+  return falta ? FALTA_SCRIPT : '';
 }
 
 async function hasNewerQueue(it) {
@@ -197,7 +199,7 @@ export async function fullResync() {
 export async function getQueue() { return idb.getAll('cola'); }
 
 /** Sube cuando cambia cómo se interpretan los datos: obliga a bajar todo de nuevo una vez. */
-const SYNC_VERSION = 2;
+const SYNC_VERSION = 3;
 
 export async function initSync() {
   if ((await idb.kvGet('syncVersion', 1)) < SYNC_VERSION) {

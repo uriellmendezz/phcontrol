@@ -14,6 +14,7 @@ import { photoBlob, blobToDataURL } from '../data/photos.js';
 import { fullName, longDate, num, fdate, capFirst } from '../util/format.js';
 import { rangeStatus } from './components.js';
 import { PARAMS, fmtQty } from '../domain/chem.js';
+import { tipoInfo } from '../domain/trabajos.js';
 
 async function toDataURL(url) {
   const res = await fetch(url);
@@ -119,7 +120,7 @@ export async function buildCard(v) {
   mount(el, html`
     <div class="sc-head" style="background-image:url('${waves}')">
       <div class="sc-head-inner">
-        <div class="sc-kicker">Reporte de mantenimiento</div>
+        <div class="sc-kicker">Reporte de ${tipoInfo(v.tipo).reporte}</div>
         <div class="sc-title">${fullName(c)}</div>
         <div class="sc-sub">${capFirst(longDate(v.fecha))}${v.hora ? ` · ${v.hora} h` : ''}</div>
       </div>
@@ -129,10 +130,11 @@ export async function buildCard(v) {
         ${c?.direccion ? html`<span>${c.direccion}${c.barrio ? `, ${c.barrio}` : ''}</span>` : ''}
         ${p ? html`<span>${p.nombre || 'Pileta'}${p.m3 !== '' ? ` · ${num(p.m3)} m³` : ''}</span>` : ''}
       </div>
-      <div class="sc-section-title">Valores medidos</div>
-      <div class="sc-params">
-        ${['ph', 'cloro', 'alcalinidad', 'estabilizante'].map((k) => paramRow(k, v[k], cfg.rangos[k]))}
-      </div>
+      ${['ph', 'cloro', 'alcalinidad', 'estabilizante'].some((k) => v[k] !== '') ? html`
+        <div class="sc-section-title">Valores medidos</div>
+        <div class="sc-params">
+          ${['ph', 'cloro', 'alcalinidad', 'estabilizante'].map((k) => paramRow(k, v[k], cfg.rangos[k]))}
+        </div>` : ''}
       ${(antes || despues) ? html`
         <div class="sc-section-title">Antes y después</div>
         <div class="sc-photos">
@@ -204,7 +206,7 @@ export async function shareVisit(v) {
   });
   s.el.querySelector('[data-share]')?.addEventListener('click', async () => {
     try {
-      await navigator.share({ files: [file], title: 'Reporte de mantenimiento' });
+      await navigator.share({ files: [file], title: `Reporte de ${tipoInfo(v.tipo).reporte}` });
       s.close();
     } catch (e) {
       if (e.name !== 'AbortError') toast('No se pudo compartir. Probá con Descargar.');

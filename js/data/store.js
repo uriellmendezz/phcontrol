@@ -35,7 +35,7 @@ export function get(entity, id) {
 }
 export function getRaw(entity, id) { return cache[entity]?.get(id) || null; }
 
-const PREFIX = { clientes: 'cli_', piletas: 'pil_', visitas: 'vis_', agenda: 'age_', stock: 'stk_', ventas: 'ven_', compras: 'com_', config: '' };
+const PREFIX = { clientes: 'cli_', piletas: 'pil_', visitas: 'vis_', agenda: 'age_', trabajos: 'tra_', stock: 'stk_', ventas: 'ven_', compras: 'com_', config: '' };
 
 /** Crea o actualiza. Devuelve el registro guardado. */
 export async function save(entity, data) {
@@ -121,11 +121,12 @@ export const visitasDe = (clienteId) => all('visitas').filter((v) => v.cliente_i
 export function byDateDesc(a, b) { return `${b.fecha} ${b.hora || ''}`.localeCompare(`${a.fecha} ${a.hora || ''}`); }
 export function byDateAsc(a, b) { return `${a.fecha} ${a.hora || ''}`.localeCompare(`${b.fecha} ${b.hora || ''}`); }
 
-/** Saldo pendiente de un cliente: visitas y ventas impagas. */
+/** Saldo pendiente de un cliente: visitas, ventas y vaciados terminados impagos. */
 export function saldoCliente(clienteId) {
   const v = all('visitas').filter((x) => x.cliente_id === clienteId && x.estado_pago === 'pendiente').reduce((s, x) => s + (Number(x.monto) || 0), 0);
   const ve = all('ventas').filter((x) => x.cliente_id === clienteId && x.estado_pago === 'pendiente').reduce((s, x) => s + (Number(x.monto) || 0), 0);
-  return v + ve;
+  const t = all('trabajos').filter((x) => x.cliente_id === clienteId && x.estado === 'terminado' && x.estado_pago !== 'pagado').reduce((s, x) => s + (Number(x.monto) || 0), 0);
+  return v + ve + t;
 }
 
 /**

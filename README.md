@@ -50,7 +50,7 @@ phcontrol/
 
 ### 2.1 Crear la hoja
 1. Entrá a https://sheets.new con tu cuenta de Google. Nombrala **Pulcro Piletas**.
-2. No hace falta crear pestañas: el script las crea solo (Clientes, Piletas, Visitas, Agenda, Stock, Ventas, Compras, Config).
+2. No hace falta crear pestañas: el script las crea solo (Clientes, Piletas, Visitas, Agenda, Trabajos, Stock, Ventas, Compras, Config).
 3. La hoja queda **privada**. No la compartas.
 
 ### 2.2 Pegar el script
@@ -215,6 +215,9 @@ Antes del primer push, revisá con `git status` que **no** aparezcan `Entregas/`
 - **Ingresos**: se cuenta lo **cobrado** (visitas "pagado" y ventas no pendientes). Las deudas se muestran aparte.
 - **Abono mensual**: un cliente con abono registra visitas como "Sin cargo / abono"; el cobro del abono se puede cargar como una visita con monto. (No hay facturación automática mensual.)
 - **Recurrencia**: las visitas recurrentes se guardan como filas concretas (una por fecha) con `serie_id`, hasta la fecha que elijas (por defecto 12 semanas o fin de temporada).
+- **Tipos de trabajo**: mantenimiento, inspección y aplicación de químicos se cobran por visita. El vaciado tiene un
+  precio único por trabajo (pestaña `Trabajos`), puede llevar varios días y se cobra en un solo pago: cuenta como
+  ingreso el día que se cobra y como deuda cuando está terminado y sin cobrar.
 - **Pestaña extra `Compras`**: registra las reposiciones de stock (fecha, producto, cantidad, costo).
 - **Calculadora**: el único dato fijo es la equivalencia de unidades **1 ppm = 1 g/m³**. Con productos líquidos y concentración en "%", se interpreta % p/v (g cada 100 mL). El objetivo por defecto es el punto medio del rango. El cloro objetivo del shock y las esperas quedan vacíos hasta que los cargues.
 - **Productos sugeridos**: se crean en Stock solo si tocás "Cargar productos sugeridos", con cantidad 0 y sin concentraciones.

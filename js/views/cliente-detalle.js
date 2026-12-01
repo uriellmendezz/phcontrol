@@ -10,6 +10,7 @@ import { toast } from '../ui/toast.js';
 import { navigate } from '../router.js';
 import { fullName, money, fdate, num, relDay, today } from '../util/format.js';
 import { ESTADOS, isActive } from '../domain/agenda.js';
+import { tipoInfo, tipoCorto, trabajosDe, porCobrar, estadoTrabajo, guardarTrabajo } from '../domain/trabajos.js';
 
 export default async function clienteDetalle(root, ctx) {
   const charts = [];
@@ -23,7 +24,12 @@ export default async function clienteDetalle(root, ctx) {
     const saldo = saldoCliente(c.id);
     const prox = all('agenda').filter((a) => a.cliente_id === c.id && isActive(a) && a.fecha >= today()).sort(byDateAsc)[0];
     const rangos = settings().rangos;
-    const pendientes = [...all('visitas').filter((v) => v.cliente_id === c.id && v.estado_pago === 'pendiente'), ...all('ventas').filter((v) => v.cliente_id === c.id && v.estado_pago === 'pendiente')];
+    const trabajos = trabajosDe(c.id);
+    const pendientes = [
+      ...all('visitas').filter((v) => v.cliente_id === c.id && v.estado_pago === 'pendiente').map((v) => ({ ...v, titulo: tipoInfo(v.tipo).label, href: `#/visitas/${v.id}` })),
+      ...all('ventas').filter((v) => v.cliente_id === c.id && v.estado_pago === 'pendiente').map((v) => ({ ...v, titulo: `Venta: ${v.producto}`, href: '#/stock?tab=ventas' })),
+      ...trabajos.filter(porCobrar).map((t) => ({ ...t, titulo: 'Vaciado', href: `#/trabajos/${t.id}`, fecha: t.fecha_fin || t.fecha }))
+    ];
 
     mount(root, html`
       <div class="client-head">
@@ -42,7 +48,7 @@ export default async function clienteDetalle(root, ctx) {
         <div class="card"><p class="stat-label">Saldo pendiente</p><p class="stat-value" style="font-size:var(--fs-xl);color:${saldo ? 'var(--danger)' : 'inherit'}">${money(saldo)}</p>
           ${saldo ? html`<button class="btn btn-sm btn-accent" type="button" data-action="pay-all" style="margin-top:8px">Saldar todo</button>` : ''}</div>
         <a class="card tap" href="${prox ? `#/agenda/${prox.id}` : `#/agenda/nueva?cliente=${c.id}`}"><p class="stat-label">Próxima visita</p>
-          <p class="strong" style="margin-top:4px">${prox ? `${relDay(prox.fecha)} · ${prox.hora} h` : 'Sin agendar'}</p>
+          <p class="strong" style="margin-top:4px">${prox ? `${relDay(prox.fecha)} · ${prox.hora} h` : 'Sin agendar'}</p>${prox?.tipo ? html`<p class="xsmall muted">${tipoInfo(prox.tipo).label}</p>` : ''}
           <p class="small" style="color:var(--accent-strong);margin-top:4px">${prox ? 'Ver' : 'Agendar'} →</p></a>
       </div>
 
@@ -70,6 +76,13 @@ export default async function clienteDetalle(root, ctx) {
           </div></a>`)}</div>` : html`<p class="muted small">Sin piletas cargadas.</p>`}
       </section>
 
+      ${trabajos.length ? html`<section class="section">
+        <div class="section-head"><h2 class="section-title">Vaciados</h2></div>
+        <div class="list">${trabajos.map((t) => html`<a class="list-item" href="#/trabajos/${t.id}">
+          <div class="li-main"><div class="li-title">Desde el ${fdate(t.fecha)}</div><div class="li-sub">${t.monto !== '' ? money(t.monto) : 'Sin precio'}</div></div>
+          <span class="badge ${estadoTrabajo(t).badge}">${estadoTrabajo(t).label}</span>${icon('chevron', 'li-chevron')}</a>`)}</div>
+      </section>` : ''}
+
       <section class="section">
         <div class="section-head"><h2 class="section-title">Evolución</h2></div>
         ${vs.some((v) => v.ph !== '' || v.cloro !== '') ? html`
@@ -81,8 +94,8 @@ export default async function clienteDetalle(root, ctx) {
       </section>
 
       ${pendientes.length ? html`<section class="section"><div class="section-head"><h2 class="section-title">Pendiente de cobro</h2></div>
-        <div class="list">${pendientes.sort(byDateAsc).map((x) => html`<a class="list-item" href="${x.id.startsWith('vis_') ? `#/visitas/${x.id}` : '#/stock?tab=ventas'}">
-          <div class="li-main"><div class="li-title">${x.producto ? `Venta: ${x.producto}` : 'Visita'}</div><div class="li-sub">${fdate(x.fecha)}</div></div>
+        <div class="list">${pendientes.sort(byDateAsc).map((x) => html`<a class="list-item" href="${x.href}">
+          <div class="li-main"><div class="li-title">${x.titulo}</div><div class="li-sub">${fdate(x.fecha)}</div></div>
           <span class="strong mono">${money(x.monto)}</span></a>`)}</div></section>` : ''}
 
       <section class="section">
@@ -91,7 +104,7 @@ export default async function clienteDetalle(root, ctx) {
           const ph = rangeStatus(v.ph, rangos.ph); const cl = rangeStatus(v.cloro, rangos.cloro);
           return html`<a class="list-item" href="#/visitas/${v.id}">
             <div class="li-main"><div class="li-title">${fdate(v.fecha)}${v.hora ? ` · ${v.hora}` : ''}</div>
-              <div class="row" style="gap:6px;margin-top:4px">${v.ph !== '' ? html`<span class="badge ${ph}">pH ${num(v.ph)}</span>` : ''}${v.cloro !== '' ? html`<span class="badge ${cl}">Cl ${num(v.cloro)}</span>` : ''}</div></div>
+              <div class="row" style="gap:6px;margin-top:4px">${v.tipo ? html`<span class="badge ${v.tipo === 'vaciado' ? 'warn' : 'info'}">${tipoCorto(v.tipo)}</span>` : ''}${v.ph !== '' ? html`<span class="badge ${ph}">pH ${num(v.ph)}</span>` : ''}${v.cloro !== '' ? html`<span class="badge ${cl}">Cl ${num(v.cloro)}</span>` : ''}</div></div>
             ${v.monto !== '' ? html`<span class="mono small">${money(v.monto)}</span>` : ''}${icon('chevron', 'li-chevron')}</a>`;
         })}</div>` : emptyState({ ic: 'tube', title: 'Sin visitas todavía', action: { label: 'Registrar visita', href: `#/visitas/nueva?cliente=${c.id}` } })}
       </section>
@@ -101,7 +114,7 @@ export default async function clienteDetalle(root, ctx) {
       <section class="section"><h2 class="section-title" style="margin-bottom:12px">Agenda</h2>
         ${(() => {
           const ag = all('agenda').filter((a) => a.cliente_id === c.id && a.fecha >= today()).sort(byDateAsc).slice(0, 6);
-          return ag.length ? html`<div class="list">${ag.map((a) => html`<a class="list-item" href="#/agenda/${a.id}"><span class="dot" style="background:${ESTADOS[a.estado].color}"></span><div class="li-main"><div class="li-title">${relDay(a.fecha)} · ${a.hora} h</div><div class="li-sub">${ESTADOS[a.estado].label}</div></div></a>`)}</div>` : html`<p class="muted small">Sin visitas futuras agendadas.</p>`;
+          return ag.length ? html`<div class="list">${ag.map((a) => html`<a class="list-item" href="#/agenda/${a.id}"><span class="dot" style="background:${ESTADOS[a.estado].color}"></span><div class="li-main"><div class="li-title">${relDay(a.fecha)} · ${a.hora} h</div><div class="li-sub">${tipoInfo(a.tipo).label} · ${ESTADOS[a.estado].label}</div></div></a>`)}</div>` : html`<p class="muted small">Sin visitas futuras agendadas.</p>`;
         })()}
       </section>
 
@@ -131,10 +144,11 @@ export default async function clienteDetalle(root, ctx) {
   });
   on(root, 'click', '[data-action="pay-all"]', async () => {
     const id = ctx.params.id;
-    const ok = await confirmDialog({ title: 'Saldar deuda', message: `Se marcan como pagadas todas las visitas y ventas pendientes (${money(saldoCliente(id))}).`, confirm: 'Saldar' });
+    const ok = await confirmDialog({ title: 'Saldar deuda', message: `Se marcan como pagadas todas las visitas, ventas y vaciados pendientes (${money(saldoCliente(id))}).`, confirm: 'Saldar' });
     if (!ok) return;
     for (const v of all('visitas').filter((x) => x.cliente_id === id && x.estado_pago === 'pendiente')) await save('visitas', { ...v, estado_pago: 'pagado' });
     for (const v of all('ventas').filter((x) => x.cliente_id === id && x.estado_pago === 'pendiente')) await save('ventas', { ...v, estado_pago: 'pagado' });
+    for (const t of trabajosDe(id).filter(porCobrar)) await guardarTrabajo(t.id, { fecha: t.fecha, estado_pago: 'pagado' });
     toast('Saldo cancelado');
   });
   on(root, 'click', '[data-action="delete"]', async () => {
@@ -154,6 +168,6 @@ export default async function clienteDetalle(root, ctx) {
   });
 
   render();
-  ctx.onChange(render, ['clientes', 'piletas', 'visitas', 'ventas', 'agenda', '*']);
+  ctx.onChange(render, ['clientes', 'piletas', 'visitas', 'ventas', 'agenda', 'trabajos', '*']);
   return () => charts.forEach((ch) => ch.destroy());
 }

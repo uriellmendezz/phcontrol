@@ -1,5 +1,6 @@
 /** Estadísticas de ingresos por período, con comparación contra el período anterior. */
 import { all } from '../data/store.js';
+import { porCobrar } from './trabajos.js';
 import { addDays, addMonths, startOfWeek, startOfMonth, seasonOf, today, parseDate, MESES_CORTOS, DIAS_CORTOS_LIST, diffDays } from '../util/format.js';
 
 export const PERIODOS = { semana: 'Semana', mes: 'Mes', anio: 'Año', temporada: 'Temporada' };
@@ -26,13 +27,16 @@ export function periodRange(kind, ref = today()) {
 }
 
 const inRange = (d, r) => d >= r.from && d <= r.to;
+/** Los vaciados cuentan como ingreso en la fecha en que se cobraron. */
+const vaciadosCobrados = () => all('trabajos').filter((t) => t.estado_pago === 'pagado');
 
 export function totals(range) {
   const vis = all('visitas').filter((v) => inRange(v.fecha, range));
   const ven = all('ventas').filter((v) => inRange(v.fecha, range));
   const cobradoVisitas = vis.filter((v) => v.estado_pago === 'pagado').reduce((s, v) => s + (Number(v.monto) || 0), 0);
   const cobradoVentas = ven.filter((v) => v.estado_pago !== 'pendiente').reduce((s, v) => s + (Number(v.monto) || 0), 0);
-  return { visitas: cobradoVisitas, ventas: cobradoVentas, total: cobradoVisitas + cobradoVentas, cantidadVisitas: vis.length };
+  const cobradoVaciados = vaciadosCobrados().filter((t) => inRange(t.fecha_pago, range)).reduce((s, t) => s + (Number(t.monto) || 0), 0);
+  return { visitas: cobradoVisitas, ventas: cobradoVentas, vaciados: cobradoVaciados, total: cobradoVisitas + cobradoVentas + cobradoVaciados, cantidadVisitas: vis.length };
 }
 
 export function delta(cur, prev) {
@@ -59,10 +63,12 @@ export function series(kind, range) {
   }
   const vis = all('visitas').filter((v) => v.estado_pago === 'pagado');
   const ven = all('ventas').filter((v) => v.estado_pago !== 'pendiente');
+  const vac = vaciadosCobrados();
   return buckets.map((b) => ({
     label: b.label,
     visitas: vis.filter((v) => inRange(v.fecha, b)).reduce((s, v) => s + (Number(v.monto) || 0), 0),
-    ventas: ven.filter((v) => inRange(v.fecha, b)).reduce((s, v) => s + (Number(v.monto) || 0), 0)
+    ventas: ven.filter((v) => inRange(v.fecha, b)).reduce((s, v) => s + (Number(v.monto) || 0), 0),
+    vaciados: vac.filter((t) => inRange(t.fecha_pago, b)).reduce((s, t) => s + (Number(t.monto) || 0), 0)
   }));
 }
 
@@ -70,7 +76,8 @@ export function series(kind, range) {
 export function debts() {
   const items = [
     ...all('visitas').filter((v) => v.estado_pago === 'pendiente' && Number(v.monto) > 0).map((v) => ({ tipo: 'visita', ...v })),
-    ...all('ventas').filter((v) => v.estado_pago === 'pendiente' && Number(v.monto) > 0).map((v) => ({ tipo: 'venta', ...v }))
+    ...all('ventas').filter((v) => v.estado_pago === 'pendiente' && Number(v.monto) > 0).map((v) => ({ tipo: 'venta', ...v })),
+    ...all('trabajos').filter(porCobrar).map((t) => ({ ...t, tipo: 'vaciado', fecha: t.fecha_fin || t.fecha }))
   ];
   const porCliente = new Map();
   for (const it of items) {

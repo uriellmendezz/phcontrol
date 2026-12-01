@@ -11,6 +11,7 @@ import { longDate, fullName, money, num, waNumber, capFirst } from '../util/form
 import { PARAMS, fmtQty } from '../domain/chem.js';
 import { applyStock } from './visita-form.js';
 import { shareVisit } from '../ui/share-card.js';
+import { tipoInfo, estadoTrabajo, resumenTrabajo } from '../domain/trabajos.js';
 
 const PAGO = { pagado: ['Pagado', 'ok'], pendiente: ['Pendiente de cobro', 'danger'], sin_cargo: ['Sin cargo / abono', ''] };
 
@@ -23,7 +24,9 @@ export default async function visitaDetalle(root, ctx) {
     const rangos = settings().rangos;
     const productos = Array.isArray(v.productos) ? v.productos : [];
     const [pl, pc] = PAGO[v.estado_pago] || ['—', ''];
-    const resumen = `Hola ${c?.nombre || ''}! Resumen de la visita del ${longDate(v.fecha)}:` +
+    const vaciado = v.tipo === 'vaciado';
+    const trabajo = vaciado && v.trabajo_id ? get('trabajos', v.trabajo_id) : null;
+    const resumen = `Hola ${c?.nombre || ''}! Resumen de la visita de ${tipoInfo(v.tipo).reporte} del ${longDate(v.fecha)}:` +
       (v.ph !== '' ? `\n• pH: ${num(v.ph)}` : '') + (v.cloro !== '' ? `\n• Cloro libre: ${num(v.cloro)} ppm` : '') +
       (productos.length ? `\n• Productos: ${productos.map((x) => `${x.nombre} ${fmtQty(Number(x.cantidad), x.unidad)}`).join(', ')}` : '') +
       (v.observaciones ? `\n${v.observaciones}` : '') + (v.monto !== '' && v.estado_pago === 'pendiente' ? `\nMonto: ${money(v.monto)}` : '');
@@ -34,6 +37,7 @@ export default async function visitaDetalle(root, ctx) {
         <p class="page-sub" style="margin:0 0 4px">${capFirst(longDate(v.fecha))}${v.hora ? ` · ${v.hora} h` : ''}</p>
         <h1 class="page-title"><a href="#/clientes/${v.cliente_id}" style="color:inherit;text-decoration:none">${fullName(c)}</a></h1>
         <p class="page-sub">${p ? `${p.nombre || 'Pileta'}${p.m3 !== '' ? ` · ${num(p.m3)} m³` : ''}` : ''}</p>
+        <p style="margin-top:6px"><span class="badge ${vaciado ? 'warn' : 'info'}">${tipoInfo(v.tipo).label}</span></p>
       </div></div>
 
       <div class="btn-row">
@@ -59,10 +63,13 @@ export default async function visitaDetalle(root, ctx) {
       ${v.observaciones ? html`<section class="section"><h2 class="section-title" style="margin-bottom:12px">Observaciones</h2><div class="card"><p style="white-space:pre-wrap">${v.observaciones}</p></div></section>` : ''}
 
       <section class="section"><h2 class="section-title" style="margin-bottom:12px">Cobro</h2>
-        <div class="card row-between">
+        ${vaciado ? (trabajo
+          ? html`<a class="card tap row-between" href="#/trabajos/${trabajo.id}"><div><p class="strong">${resumenTrabajo(trabajo)}</p><span class="badge ${estadoTrabajo(trabajo).badge}">${estadoTrabajo(trabajo).label}</span></div>${icon('chevron', 'li-chevron')}</a>`
+          : html`<p class="muted small">Esta visita de vaciado no está vinculada a un trabajo. Editala para elegir uno.</p>`)
+        : html`<div class="card row-between">
           <div><p class="stat-value" style="font-size:var(--fs-xl)">${v.monto !== '' ? money(v.monto) : '—'}</p><span class="badge ${pc}">${pl}</span></div>
           ${v.estado_pago === 'pendiente' ? html`<button class="btn btn-sm btn-accent" type="button" data-action="paid">${icon('check')}Marcar cobrado</button>` : ''}
-        </div>
+        </div>`}
       </section>
 
       <section class="section"><h2 class="section-title" style="margin-bottom:12px">Cliente</h2>
@@ -95,5 +102,5 @@ export default async function visitaDetalle(root, ctx) {
   });
 
   render();
-  ctx.onChange(render, ['visitas', 'clientes', 'piletas', '*']);
+  ctx.onChange(render, ['visitas', 'clientes', 'piletas', 'trabajos', '*']);
 }

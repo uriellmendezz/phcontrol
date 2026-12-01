@@ -93,5 +93,5 @@ export default async function clientesView(root, ctx) {
     }
   });
   renderList();
-  ctx.onChange(renderList, ['clientes', 'visitas', 'ventas', '*']);
+  ctx.onChange(renderList, ['clientes', 'visitas', 'ventas', 'trabajos', '*']);
 }

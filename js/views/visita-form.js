@@ -9,6 +9,8 @@ import { toast } from '../ui/toast.js';
 import { navigate } from '../router.js';
 import { today, nowTime, parseNum, num, money, fdatetime } from '../util/format.js';
 import { PARAMS } from '../domain/chem.js';
+import { guardarTrabajo, cerrarTurnos } from '../domain/trabajos.js';
+import { tipoField, trabajoFields, bindTrabajoFields, readMontoTrabajo } from '../ui/trabajo-fields.js';
 
 const OPTIONAL = ['alcalinidad', 'estabilizante'];
 
@@ -19,11 +21,15 @@ export default async function visitaForm(root, ctx) {
   const agenda = ctx.query.agenda ? get('agenda', ctx.query.agenda) : null;
   const draftKey = `visita:${editId || 'nueva'}`;
 
+  const trabajo = !editId && ctx.query.trabajo ? get('trabajos', ctx.query.trabajo) : null;
+
   // Valores iniciales
   const base = existing ? { ...existing } : {
-    cliente_id: agenda?.cliente_id || ctx.query.cliente || '',
-    pileta_id: agenda?.pileta_id || '',
+    cliente_id: agenda?.cliente_id || trabajo?.cliente_id || ctx.query.cliente || '',
+    pileta_id: agenda?.pileta_id || trabajo?.pileta_id || '',
     agenda_id: agenda?.id || '',
+    tipo: trabajo ? 'vaciado' : agenda?.tipo || '',
+    trabajo_id: trabajo?.id || agenda?.trabajo_id || '',
     fecha: today(),
     hora: nowTime(),
     ph: '', cloro: '', alcalinidad: '', estabilizante: '',
@@ -32,13 +38,14 @@ export default async function visitaForm(root, ctx) {
   };
   if (!existing && base.cliente_id) {
     const c = get('clientes', base.cliente_id);
-    if (c?.tarifa_tipo === 'visita' && c.tarifa_monto !== '') base.monto = c.tarifa_monto;
-    if (c?.tarifa_tipo === 'abono') base.estado_pago = 'sin_cargo';
+    // La tarifa y el abono del cliente corresponden al mantenimiento, no a otros trabajos.
+    if (!base.tipo && c?.tarifa_tipo === 'visita' && c.tarifa_monto !== '') base.monto = c.tarifa_monto;
+    if (!base.tipo && c?.tarifa_tipo === 'abono') base.estado_pago = 'sin_cargo';
     if (!base.pileta_id) { const ps = piletasDe(base.cliente_id); if (ps.length === 1) base.pileta_id = ps[0].id; }
   }
   const draft = await getDraft(draftKey);
   // Un borrador viejo no pisa un link explícito (desde la agenda o la ficha de otro cliente).
-  const matchesLink = !draft || ((!agenda || draft.data.agenda_id === agenda.id) && (!ctx.query.cliente || draft.data.cliente_id === ctx.query.cliente));
+  const matchesLink = !draft || ((!agenda || draft.data.agenda_id === agenda.id) && (!ctx.query.cliente || draft.data.cliente_id === ctx.query.cliente) && (!trabajo || draft.data.trabajo_id === trabajo.id));
   const useDraft = draft && matchesLink && (!existing || draft.t > Date.parse(existing.actualizado_en));
   const init = useDraft ? { ...base, ...draft.data } : base;
 
@@ -64,6 +71,7 @@ export default async function visitaForm(root, ctx) {
     <form class="form" id="vf" novalidate>
       ${clientPicker('cliente_id', init.cliente_id)}
       <div class="field"><label for="pileta">Pileta</label><select class="select" id="pileta" name="pileta_id">${piletaOptions(init.cliente_id, init.pileta_id)}</select></div>
+      ${tipoField()}
       <div class="grid-2">
         <div class="field"><label for="fecha">Fecha *</label><input class="input" type="date" id="fecha" name="fecha" required></div>
         <div class="field"><label for="hora">Hora</label><input class="input" type="time" id="hora" name="hora"></div>
@@ -98,7 +106,9 @@ export default async function visitaForm(root, ctx) {
       <div class="field"><label for="obs">Observaciones</label><textarea class="textarea" id="obs" name="observaciones" placeholder="Estado del agua, equipos, recomendaciones…"></textarea></div>
 
       <p class="fieldset-title">Cobro</p>
-      <div class="grid-2">
+      ${trabajoFields({ cobro: true })}
+      ${existing && existing.tipo !== 'vaciado' && Number(existing.monto) > 0 ? html`<p class="field-hint" id="monto-aviso" hidden>En un vaciado el cobro va en el trabajo: el monto de esta visita (${money(existing.monto)}) deja de contarse aparte.</p>` : ''}
+      <div class="grid-2" id="cobro-visita">
         <div class="field"><label for="monto">Monto</label><div class="input-suffix"><input class="input" id="monto" name="monto" inputmode="decimal" placeholder="0" autocomplete="off"><span>$</span></div></div>
         <div class="field"><label for="pago">Estado de pago</label><select class="select" id="pago" name="estado_pago">
           <option value="pagado">Pagado</option><option value="pendiente">Pendiente</option><option value="sin_cargo">Sin cargo / abono</option></select></div>
@@ -113,6 +123,18 @@ export default async function visitaForm(root, ctx) {
   const form = root.querySelector('#vf');
   fillForm(form, { ...init, ph: fmt(init.ph), cloro: fmt(init.cloro), alcalinidad: fmt(init.alcalinidad), estabilizante: fmt(init.estabilizante), monto: init.monto === '' ? '' : String(init.monto) });
   const prodsBox = root.querySelector('#prods');
+  // Al pasar a vaciado una visita ya cobrada, su monto se propone como precio del trabajo.
+  const trabajoUI = bindTrabajoFields(form, {
+    init,
+    defaults: existing && existing.tipo !== 'vaciado' && Number(existing.monto) > 0 ? { monto: existing.monto, estado_pago: existing.estado_pago === 'pagado' ? 'pagado' : 'pendiente' } : {}
+  });
+  const paintTipo = () => {
+    const vaciado = form.tipo.value === 'vaciado';
+    root.querySelector('#cobro-visita').hidden = vaciado;
+    const aviso = root.querySelector('#monto-aviso');
+    if (aviso) aviso.hidden = !vaciado;
+  };
+  paintTipo();
 
   function prodRow(p = {}) {
     const opts = stock.map((s) => `<option value="${esc(s.id)}" ${s.id === p.producto_id ? 'selected' : ''}>${esc(s.producto)} (${esc(s.unidad || '')})</option>`).join('');
@@ -162,10 +184,25 @@ export default async function visitaForm(root, ctx) {
   bindClientPicker(form, 'cliente_id', (c) => {
     const ps = piletasDe(c.id);
     form.pileta_id.innerHTML = String(piletaOptions(c.id, ps.length === 1 ? ps[0].id : ''));
-    if (!existing && form.monto.value === '' && c.tarifa_tipo === 'visita' && c.tarifa_monto !== '') form.monto.value = c.tarifa_monto;
-    if (!existing && c.tarifa_tipo === 'abono') form.estado_pago.value = 'sin_cargo';
+    if (!existing) applyTarifa(c);
+    trabajoUI.refresh();
     persistDraft();
   }, { allowNew: true });
+  // La tarifa del cliente se propone solo para mantenimiento; al elegir otro tipo se retira.
+  function applyTarifa(c) {
+    const monto = c?.tarifa_tipo === 'visita' && c.tarifa_monto !== '' ? String(c.tarifa_monto) : '';
+    if (!form.tipo.value) {
+      if (monto && form.monto.value === '') form.monto.value = monto;
+      if (c?.tarifa_tipo === 'abono') form.estado_pago.value = 'sin_cargo';
+    } else {
+      if (monto && form.monto.value === monto) form.monto.value = '';
+      if (c?.tarifa_tipo === 'abono' && form.estado_pago.value === 'sin_cargo') form.estado_pago.value = 'pagado';
+    }
+  }
+  form.tipo.addEventListener('change', () => {
+    if (!existing) applyTarifa(get('clientes', form.cliente_id.value));
+    paintTipo();
+  });
   on(root, 'click', '#chem-warn a', () => saveDraft(draftKey, { ...formData(form), productos: readProds() }));
   on(root, 'click', '[data-action="add-prod"]', () => { prodRow(); prodsBox.lastElementChild.querySelector('select').focus(); });
   on(root, 'click', '[data-action="rm-prod"]', (e, b) => { b.closest('.prod-row').remove(); persistDraft(); });
@@ -191,6 +228,9 @@ export default async function visitaForm(root, ctx) {
     if (nums.ph !== '' && !errors.ph && (nums.ph < 0 || nums.ph > 14)) errors.ph = 'El pH va de 0 a 14.';
     for (const k of ['cloro', 'alcalinidad', 'estabilizante', 'monto']) if (nums[k] !== '' && !errors[k] && nums[k] < 0) errors[k] = 'No puede ser negativo.';
     const badProd = productos.find((p) => !p.producto_id || p.cantidad === '' || Number.isNaN(p.cantidad) || p.cantidad <= 0);
+    const vaciado = d.tipo === 'vaciado';
+    const montoTrabajo = vaciado ? readMontoTrabajo(d, errors) : '';
+    if (vaciado) delete errors.monto; // el monto por visita no se usa en un vaciado
     if (badProd) { toast('Revisá los productos: elegí el producto y una cantidad mayor a 0.'); return; }
     if (Object.keys(errors).length) {
       showErrors(form, errors);
@@ -203,19 +243,27 @@ export default async function visitaForm(root, ctx) {
     try {
       const nuevo = isNewClientRef(d.cliente_id);
       const clienteId = await ensureCliente(d.cliente_id, 'un registro de visita');
+      const t = vaciado ? await guardarTrabajo(d.trabajo_id, {
+        cliente_id: clienteId, pileta_id: d.pileta_id, fecha: d.fecha, monto: montoTrabajo,
+        estado_pago: d.t_pago, estado: d.t_terminado ? 'terminado' : 'en_curso'
+      }) : null;
       const rec = await save('visitas', {
         ...(existing || {}),
         cliente_id: clienteId, pileta_id: d.pileta_id, agenda_id: existing?.agenda_id || init.agenda_id || '',
+        tipo: d.tipo, trabajo_id: t?.id || '',
         fecha: d.fecha, hora: d.hora,
         ph: nums.ph, cloro: nums.cloro, alcalinidad: nums.alcalinidad, estabilizante: nums.estabilizante,
         productos, foto_antes: d.foto_antes, foto_despues: d.foto_despues,
-        observaciones: d.observaciones, monto: nums.monto, estado_pago: d.estado_pago
+        observaciones: d.observaciones, monto: vaciado ? '' : nums.monto, estado_pago: vaciado ? 'sin_cargo' : d.estado_pago
       });
       await applyStock(existing?.productos || [], productos);
       const ag = rec.agenda_id ? get('agenda', rec.agenda_id) : null;
-      if (ag && (ag.estado !== 'hecha' || ag.visita_id !== rec.id)) await save('agenda', { ...ag, estado: 'hecha', visita_id: rec.id });
+      if (ag && (ag.estado !== 'hecha' || ag.visita_id !== rec.id || ag.tipo !== rec.tipo || ag.trabajo_id !== rec.trabajo_id)) {
+        await save('agenda', { ...ag, estado: 'hecha', visita_id: rec.id, tipo: rec.tipo, trabajo_id: rec.trabajo_id });
+      }
+      const quitados = t ? await cerrarTurnos(t.id) : 0;
       persistDraft.cancel(); await clearDraft(draftKey);
-      toast((existing ? 'Visita actualizada' : `Visita guardada${rec.monto ? ` · ${money(rec.monto)}` : ''}`) + (nuevo ? '. El cliente quedó como borrador en Clientes.' : ''), { duration: nuevo ? 5000 : 3200 });
+      toast((existing ? 'Visita actualizada' : `Visita guardada${rec.monto ? ` · ${money(rec.monto)}` : ''}`) + (quitados ? `. Se quitaron ${quitados} día(s) de la agenda` : '') + (nuevo ? '. El cliente quedó como borrador en Clientes.' : ''), { duration: nuevo || quitados ? 5000 : 3200 });
       navigate(`#/visitas/${rec.id}`, { replace: true });
     } catch (err) {
       btn.classList.remove('is-loading');

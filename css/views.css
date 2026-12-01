@@ -122,6 +122,12 @@
 .ev-time { font-weight: var(--fw-bold); font-variant-numeric: tabular-nums; }
 .ev-name { font-weight: var(--fw-semibold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .ev-cancelada { opacity: .6; } .ev-cancelada .ev-name { text-decoration: line-through; }
+/* El color del borde indica el estado; el fondo ámbar distingue los días de vaciado. */
+.ev-vaciado { background: var(--warn-soft); }
+.ev-tipo { font-size: 10px; font-weight: var(--fw-bold); color: var(--warn); text-transform: uppercase; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tg-week .ev-tipo { display: none; } /* no entra: alcanza con el fondo */
+.mg-dots i.dot-vaciado { border-radius: 1px; outline: 2px solid var(--warn); }
+.legend i.key-vaciado { background: var(--warn-soft); border: 2px solid var(--warn); }
 .tg-week .ev { padding: 3px 4px; font-size: 10px; }
 .tg-week .ev-name { white-space: normal; }
 .tg-now { position: absolute; left: -4px; right: 0; height: 2px; background: var(--danger); z-index: 3; pointer-events: none; }

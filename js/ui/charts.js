@@ -26,7 +26,7 @@ function baseOptions(Chart) {
   };
 }
 
-/** Barras apiladas: visitas + químicos. */
+/** Barras apiladas: visitas + químicos + vaciados. */
 export async function incomeChart(canvas, data) {
   const Chart = await loadLib('chart');
   const opts = baseOptions(Chart);
@@ -42,7 +42,8 @@ export async function incomeChart(canvas, data) {
       labels: data.map((d) => d.label),
       datasets: [
         { label: 'Visitas', data: data.map((d) => d.visitas), backgroundColor: css('--chart-1'), borderRadius: 6, maxBarThickness: 28 },
-        { label: 'Químicos', data: data.map((d) => d.ventas), backgroundColor: css('--chart-2'), borderRadius: 6, maxBarThickness: 28 }
+        { label: 'Químicos', data: data.map((d) => d.ventas), backgroundColor: css('--chart-2'), borderRadius: 6, maxBarThickness: 28 },
+        { label: 'Vaciados', data: data.map((d) => d.vaciados), backgroundColor: css('--chart-3'), borderRadius: 6, maxBarThickness: 28 }
       ]
     },
     options: opts

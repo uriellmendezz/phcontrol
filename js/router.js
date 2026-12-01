@@ -13,6 +13,7 @@ const ROUTES = [
   ['/visitas/nueva', 'visita-form'],
   ['/visitas/:id', 'visita-detalle'],
   ['/visitas/:id/editar', 'visita-form'],
+  ['/trabajos/:id', 'trabajo-detalle'],
   ['/agenda/nueva', 'agenda-form'],
   ['/agenda/:id', 'agenda-form'],
   ['/calendario', 'calendario'],
@@ -40,11 +41,11 @@ const TABS = [
   { href: '#/calendario', label: 'Agenda', ic: 'calendar', match: ['calendario', 'agenda'] },
   { href: '#/visitas/nueva', label: 'Registrar', ic: 'plus', match: ['visitas/nueva'], main: true },
   { href: '#/clientes', label: 'Clientes', ic: 'users', match: ['clientes', 'piletas', 'mapa'] },
-  { href: '#/mas', label: 'Más', ic: 'more', match: ['mas', 'visitas', 'calculadora', 'stock', 'ventas', 'teorico', 'ajustes'], more: true }
+  { href: '#/mas', label: 'Más', ic: 'more', match: ['mas', 'visitas', 'trabajos', 'calculadora', 'stock', 'ventas', 'teorico', 'ajustes'], more: true }
 ];
 /** Accesos extra del menú lateral en PC (en el celular están en "Más"). */
 const DESK_TABS = [
-  { href: '#/visitas', label: 'Visitas', ic: 'list', match: ['visitas'] },
+  { href: '#/visitas', label: 'Visitas', ic: 'list', match: ['visitas', 'trabajos'] },
   { href: '#/mapa', label: 'Mapa', ic: 'pin', match: ['mapa'] },
   { href: '#/calculadora', label: 'Calculadora', ic: 'calc', match: ['calculadora'] },
   { href: '#/stock', label: 'Stock y ventas', ic: 'box', match: ['stock', 'ventas'] },
@@ -162,7 +163,7 @@ function parentOf(path) {
   const segs = path.split('/').filter(Boolean);
   segs.pop();
   const p = '/' + segs.join('/');
-  const alias = { '/agenda': '/calendario', '/piletas': '/clientes', '/ventas': '/stock', '/': '/mas' };
+  const alias = { '/trabajos': '/visitas', '/agenda': '/calendario', '/piletas': '/clientes', '/ventas': '/stock', '/': '/mas' };
   if (alias[p]) return alias[p];
   return match(p) ? p : '/mas';
 }

@@ -13,11 +13,15 @@ export const ENTITIES = {
   },
   visitas: {
     sheet: 'Visitas',
-    fields: { cliente_id: 's', pileta_id: 's', agenda_id: 's', fecha: 'd', hora: 't', ph: 'n', cloro: 'n', alcalinidad: 'n', estabilizante: 'n', productos: 'j', foto_antes: 's', foto_despues: 's', observaciones: 's', monto: 'n', estado_pago: 's' }
+    fields: { cliente_id: 's', pileta_id: 's', agenda_id: 's', tipo: 's', trabajo_id: 's', fecha: 'd', hora: 't', ph: 'n', cloro: 'n', alcalinidad: 'n', estabilizante: 'n', productos: 'j', foto_antes: 's', foto_despues: 's', observaciones: 's', monto: 'n', estado_pago: 's' }
   },
   agenda: {
     sheet: 'Agenda',
-    fields: { cliente_id: 's', pileta_id: 's', serie_id: 's', visita_id: 's', fecha: 'd', hora: 't', duracion: 'n', recurrencia: 's', estado: 's', notas: 's' }
+    fields: { cliente_id: 's', pileta_id: 's', serie_id: 's', visita_id: 's', tipo: 's', trabajo_id: 's', fecha: 'd', hora: 't', duracion: 'n', recurrencia: 's', estado: 's', notas: 's' }
+  },
+  trabajos: {
+    sheet: 'Trabajos',
+    fields: { cliente_id: 's', pileta_id: 's', fecha: 'd', fecha_fin: 'd', monto: 'n', estado: 's', estado_pago: 's', fecha_pago: 'd' }
   },
   stock: {
     sheet: 'Stock',

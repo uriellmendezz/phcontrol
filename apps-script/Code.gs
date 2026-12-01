@@ -56,6 +56,8 @@ var SCHEMA = {
     cliente_id: { type: 'string', required: true },
     pileta_id: { type: 'string' },
     agenda_id: { type: 'string' },
+    tipo: { type: 'enum', values: ['vaciado', 'inspeccion', 'quimicos', ''] },
+    trabajo_id: { type: 'string' },
     fecha: { type: 'date', required: true },
     hora: { type: 'time' },
     ph: { type: 'number', min: 0, max: 14 },
@@ -74,12 +76,24 @@ var SCHEMA = {
     pileta_id: { type: 'string' },
     serie_id: { type: 'string' },
     visita_id: { type: 'string' },
+    tipo: { type: 'enum', values: ['vaciado', 'inspeccion', 'quimicos', ''] },
+    trabajo_id: { type: 'string' },
     fecha: { type: 'date', required: true },
     hora: { type: 'time', required: true },
     duracion: { type: 'number', min: 5, max: 600 },
     recurrencia: { type: 'enum', values: ['unica', 'semanal', 'quincenal', 'mensual'] },
     estado: { type: 'enum', values: ['pendiente', 'hecha', 'cancelada', 'reprogramada'], required: true },
     notas: { type: 'string', max: 2000 }
+  },
+  Trabajos: {
+    cliente_id: { type: 'string', required: true },
+    pileta_id: { type: 'string' },
+    fecha: { type: 'date', required: true },
+    fecha_fin: { type: 'date' },
+    monto: { type: 'number', min: 0 },
+    estado: { type: 'enum', values: ['en_curso', 'terminado'], required: true },
+    estado_pago: { type: 'enum', values: ['pagado', 'pendiente'] },
+    fecha_pago: { type: 'date' }
   },
   Stock: {
     producto: { type: 'string', required: true, max: 120 },
