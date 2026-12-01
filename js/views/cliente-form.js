@@ -39,11 +39,12 @@ export default async function clienteForm(root, ctx) {
       <div class="field"><label for="dir">Dirección</label><input class="input" id="dir" name="direccion" placeholder="Calle y número" autocomplete="off"></div>
       <div class="field"><label for="barrio">Barrio / ciudad</label><input class="input" id="barrio" name="barrio" placeholder="Argüello, Villa Belgrano…" autocomplete="off"></div>
       <div class="card card-soft stack">
-        <div class="row-between"><span class="label">Coordenadas</span><span class="small mono" id="coords"></span></div>
-        <input type="hidden" name="lat"><input type="hidden" name="lng">
+        <div class="row-between"><span class="label">Ubicación</span><span class="small mono" id="coords"></span></div>
+        <input type="hidden" name="lat"><input type="hidden" name="lng"><input type="hidden" name="maps_url">
         <button class="btn btn-ghost btn-block" type="button" data-action="gps">${icon('locate')}Usar mi ubicación actual</button>
         <div class="field"><label for="maps">O pegá un enlace de Google Maps</label>
-          <div class="input-group"><input class="input" id="maps" name="_maps" placeholder="https://www.google.com/maps/…" autocomplete="off"><button class="btn btn-soft" type="button" data-action="parse">${icon('link')}</button></div></div>
+          <div class="input-group"><input class="input" id="maps" name="_maps" placeholder="https://maps.app.goo.gl/…" autocomplete="off"><button class="btn btn-soft" type="button" data-action="parse" aria-label="Usar este enlace">${icon('link')}</button></div></div>
+        <p class="field-hint">Sirve el enlace corto que comparte la app de Maps.</p>
         <button class="btn btn-sm btn-ghost" type="button" data-action="clear-geo" hidden>Quitar ubicación</button>
       </div>
 
@@ -73,8 +74,29 @@ export default async function clienteForm(root, ctx) {
 
   const paintCoords = () => {
     const has = form.lat.value !== '' && form.lng.value !== '';
-    root.querySelector('#coords').textContent = has ? `${Number(form.lat.value).toFixed(5)}, ${Number(form.lng.value).toFixed(5)}` : 'Sin ubicación';
-    root.querySelector('[data-action="clear-geo"]').hidden = !has;
+    const link = form.maps_url.value;
+    root.querySelector('#coords').textContent = has ? `${Number(form.lat.value).toFixed(5)}, ${Number(form.lng.value).toFixed(5)}` : link ? 'Enlace de Maps guardado' : 'Sin ubicación';
+    root.querySelector('[data-action="clear-geo"]').hidden = !has && !link;
+  };
+  // Coordenadas o enlace, nunca ambos: lo último que se carga reemplaza lo anterior.
+  const setLocation = ({ lat = '', lng = '', url = '' }) => {
+    form.lat.value = lat; form.lng.value = lng; form.maps_url.value = url;
+    paintCoords();
+  };
+  /** Toma lo pegado en el campo de Maps. Devuelve false si no se pudo interpretar. */
+  const useMapsText = () => {
+    try {
+      const p = parseMapsLink(form._maps.value);
+      setLocation(p);
+      form._maps.value = '';
+      showErrors(form, {});
+      persist();
+      toast(p.url ? 'Enlace de Maps agregado' : 'Coordenadas extraídas del enlace');
+      return true;
+    } catch (err) {
+      showErrors(form, { _maps: err.message });
+      return false;
+    }
   };
   paintCoords();
   const persist = debounce(() => saveDraft(draftKey, formData(form)), 400);
@@ -86,24 +108,18 @@ export default async function clienteForm(root, ctx) {
     b.classList.add('is-loading');
     try {
       const p = await currentPosition();
-      form.lat.value = p.lat; form.lng.value = p.lng;
-      paintCoords(); persist();
+      setLocation(p); persist();
       toast(`Ubicación guardada (±${Math.round(p.acc)} m)`);
     } catch (err) { toast(err.message); } finally { b.classList.remove('is-loading'); }
   });
-  on(root, 'click', '[data-action="parse"]', () => {
-    try {
-      const p = parseMapsLink(form._maps.value);
-      form.lat.value = p.lat; form.lng.value = p.lng; form._maps.value = '';
-      paintCoords(); persist();
-      toast('Coordenadas extraídas del enlace');
-    } catch (err) { showErrors(form, { _maps: err.message }); }
-  });
-  on(root, 'click', '[data-action="clear-geo"]', () => { form.lat.value = ''; form.lng.value = ''; paintCoords(); persist(); });
+  on(root, 'click', '[data-action="parse"]', useMapsText);
+  on(root, 'click', '[data-action="clear-geo"]', () => { setLocation({}); persist(); });
   on(root, 'click', '[data-action="discard"]', async () => { persist.cancel(); await clearDraft(draftKey); navigate(location.hash, { replace: true }); });
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
+    // Si quedó un enlace pegado sin tocar el botón, se usa igual al guardar.
+    if (form._maps.value.trim() && !useMapsText()) return;
     const d = formData(form);
     const errors = {};
     if (!d.nombre) errors.nombre = 'El nombre es obligatorio.';
@@ -123,7 +139,7 @@ export default async function clienteForm(root, ctx) {
       const rec = await save('clientes', {
         ...(existing || {}),
         nombre: d.nombre, apellido: d.apellido, telefono: d.telefono, email: d.email,
-        direccion: d.direccion, barrio: d.barrio, lat: d.lat, lng: d.lng,
+        direccion: d.direccion, barrio: d.barrio, lat: d.lat, lng: d.lng, maps_url: d.maps_url,
         tarifa_tipo: d.tarifa_tipo, tarifa_monto: tm, estado: d.estado, notas: d.notas
       });
       if (pileta && (piletaTieneDatos(pileta) || d.p_foto)) {

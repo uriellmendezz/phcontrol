@@ -16,6 +16,9 @@ export const RECURRENCIAS = { unica: 'Única', semanal: 'Semanal', quincenal: 'Q
 
 export const isActive = (a) => a.estado === 'pendiente' || a.estado === 'reprogramada';
 
+/** Turnos visibles: los de clientes eliminados quedan ocultos (vuelven si se restaura el cliente). */
+export const turnos = () => all('agenda').filter((a) => get('clientes', a.cliente_id));
+
 /** Fechas de una serie desde `inicio` hasta `hasta` (incluido). */
 export function seriesDates(inicio, recurrencia, hasta) {
   if (recurrencia === 'unica' || !hasta) return [inicio];
@@ -34,7 +37,7 @@ export function seriesDates(inicio, recurrencia, hasta) {
 export function overlaps(fecha, hora, duracion, excludeIds = []) {
   const s = timeToMin(hora);
   const e = s + (Number(duracion) || 0);
-  return all('agenda').filter((a) => a.fecha === fecha && isActive(a) && !excludeIds.includes(a.id)).filter((a) => {
+  return turnos().filter((a) => a.fecha === fecha && isActive(a) && !excludeIds.includes(a.id)).filter((a) => {
     const as = timeToMin(a.hora);
     const ae = as + (Number(a.duracion) || 0);
     return s < ae && as < e;
@@ -66,7 +69,7 @@ export function upcoming(days = 7) {
   const t = today();
   const now = nowTime();
   const limit = addDays(t, days);
-  return all('agenda')
+  return turnos()
     .filter((a) => isActive(a) && a.fecha <= limit && (a.fecha > t || (a.fecha === t && (a.hora || '23:59') >= minus(now, 60))))
     .sort((a, b) => `${a.fecha}${a.hora}`.localeCompare(`${b.fecha}${b.hora}`));
 }
@@ -75,7 +78,7 @@ function minus(t, m) { const x = Math.max(0, timeToMin(t) - m); return `${String
 /** Turnos vencidos: pendientes con fecha pasada. */
 export function overdue() {
   const t = today();
-  return all('agenda').filter((a) => isActive(a) && a.fecha < t).sort((a, b) => a.fecha.localeCompare(b.fecha));
+  return turnos().filter((a) => isActive(a) && a.fecha < t).sort((a, b) => a.fecha.localeCompare(b.fecha));
 }
 
 export function label(a) {

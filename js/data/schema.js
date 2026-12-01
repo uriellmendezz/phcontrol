@@ -5,7 +5,7 @@
 export const ENTITIES = {
   clientes: {
     sheet: 'Clientes',
-    fields: { nombre: 's', apellido: 's', telefono: 's', email: 's', direccion: 's', barrio: 's', lat: 'n', lng: 'n', notas: 's', tarifa_tipo: 's', tarifa_monto: 'n', estado: 's' }
+    fields: { nombre: 's', apellido: 's', telefono: 's', email: 's', direccion: 's', barrio: 's', lat: 'n', lng: 'n', maps_url: 's', notas: 's', tarifa_tipo: 's', tarifa_monto: 'n', estado: 's' }
   },
   piletas: {
     sheet: 'Piletas',

@@ -28,6 +28,7 @@ var SCHEMA = {
     barrio: { type: 'string', max: 120 },
     lat: { type: 'number', min: -90, max: 90 },
     lng: { type: 'number', min: -180, max: 180 },
+    maps_url: { type: 'string', max: 500 },
     notas: { type: 'string', max: 4000 },
     tarifa_tipo: { type: 'enum', values: ['visita', 'abono', ''] },
     tarifa_monto: { type: 'number', min: 0 },

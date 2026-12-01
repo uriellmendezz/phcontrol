@@ -3,7 +3,7 @@ import { icon } from '../ui/icons.js';
 import { quickActions, emptyState } from '../ui/components.js';
 import { get, all } from '../data/store.js';
 import { settings } from '../data/settings.js';
-import { upcoming } from '../domain/agenda.js';
+import { upcoming, turnos } from '../domain/agenda.js';
 import { periodRange, totals, delta, series, debts, PERIODOS } from '../domain/stats.js';
 import { forecast, describe, dayFor } from '../domain/weather.js';
 import { computeAlerts } from '../domain/alerts.js';
@@ -27,7 +27,7 @@ export default async function inicio(root, ctx) {
   function render() {
     const t = today();
     const prox = upcoming(Number(cfg().alertas.proximos_dias) || 7);
-    const hoy = all('agenda').filter((a) => a.fecha === t && (a.estado === 'pendiente' || a.estado === 'reprogramada'));
+    const hoy = turnos().filter((a) => a.fecha === t && (a.estado === 'pendiente' || a.estado === 'reprogramada'));
     const alerts = computeAlerts(cfg(), fc);
     const hasData = all('clientes').length > 0;
 

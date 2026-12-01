@@ -142,14 +142,14 @@ export default async function clienteDetalle(root, ctx) {
     const nVis = visitasDe(c.id).length;
     const ok = await confirmDialog({
       title: 'Eliminar cliente',
-      message: nVis ? `Tiene ${nVis} visita(s) registradas que quedarán sin cliente. Si dejó de ser cliente, mejor marcalo como inactivo.` : 'Se elimina el cliente, sus piletas y sus turnos futuros.',
+      message: `Deja de aparecer en la lista y en la agenda. Lo podés restaurar desde Clientes → Eliminados.${nVis ? ` Tiene ${nVis} visita(s) registradas: si solo dejó de ser cliente, conviene marcarlo como inactivo.` : ''}`,
       confirm: 'Eliminar', danger: true
     });
     if (!ok) return;
     for (const p of piletasDe(c.id)) await remove('piletas', p.id);
     for (const a of all('agenda').filter((x) => x.cliente_id === c.id && isActive(x))) await remove('agenda', a.id);
     await remove('clientes', c.id);
-    toast('Cliente eliminado');
+    toast('Cliente eliminado. Está en Clientes → Eliminados.');
     navigate('#/clientes', { replace: true });
   });
 
