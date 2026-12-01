@@ -109,9 +109,12 @@ async function boot() {
     await openDB();
     await Promise.all([loadAll(), loadConnection()]);
   } catch (e) {
+    console.error(e);
     hideSplash();
-    document.getElementById('view').innerHTML =
-      '<div class="error-state" role="alert"><h3>No se pudo abrir la base local</h3><p>Cerrá otras pestañas de Pulcro Piletas y volvé a abrir. Si usás modo privado de Safari, salí de ese modo.</p></div>';
+    const view = document.getElementById('view');
+    view.innerHTML =
+      '<div class="error-state" role="alert"><h3>No se pudo abrir la base local</h3><p>Cerrá otras pestañas de Pulcro Piletas y volvé a abrir. Si usás modo privado de Safari, salí de ese modo. No borres los datos del sitio: podés perder cambios sin sincronizar.</p><p class="xsmall muted" data-detail></p></div>';
+    view.querySelector('[data-detail]').textContent = `Detalle: ${e?.name || 'Error'} · ${e?.message || e}`;
     return;
   }
   requestPersistence();

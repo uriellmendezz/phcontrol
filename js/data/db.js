@@ -3,30 +3,47 @@ import { ENTITIES } from './schema.js';
 
 // Nombre histórico: no cambiarlo, o la app dejaría de encontrar los datos ya guardados en el teléfono.
 const DB_NAME = 'phcontrol';
-const DB_VERSION = 2;
 let dbPromise;
 
-export function openDB() {
-  if (dbPromise) return dbPromise;
-  dbPromise = new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, DB_VERSION);
+const STORES = [
+  ...Object.keys(ENTITIES).map((name) => [name, { keyPath: 'id' }]),
+  ['cola', { keyPath: 'seq', autoIncrement: true }],
+  ['fotos', { keyPath: 'id' }],
+  ['kv', { keyPath: 'k' }]
+];
+
+/** Abre la versión indicada (o la que ya exista) y crea los almacenes que falten si hay actualización. */
+function openVersion(version) {
+  return new Promise((resolve, reject) => {
+    const req = version ? indexedDB.open(DB_NAME, version) : indexedDB.open(DB_NAME);
     req.onupgradeneeded = () => {
       const db = req.result;
-      for (const name of Object.keys(ENTITIES)) {
-        if (!db.objectStoreNames.contains(name)) db.createObjectStore(name, { keyPath: 'id' });
-      }
-      if (!db.objectStoreNames.contains('cola')) db.createObjectStore('cola', { keyPath: 'seq', autoIncrement: true });
-      if (!db.objectStoreNames.contains('fotos')) db.createObjectStore('fotos', { keyPath: 'id' });
-      if (!db.objectStoreNames.contains('kv')) db.createObjectStore('kv', { keyPath: 'k' });
+      for (const [name, options] of STORES) if (!db.objectStoreNames.contains(name)) db.createObjectStore(name, options);
     };
-    req.onsuccess = () => {
-      const db = req.result;
-      db.onversionchange = () => db.close();
-      resolve(db);
-    };
+    req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
     req.onblocked = () => reject(new Error('La base local está bloqueada por otra pestaña abierta.'));
   });
+}
+
+/**
+ * La versión de la base no se fija a mano: si el esquema tiene un almacén que todavía no existe,
+ * se sube una versión para crearlo. Así tampoco falla el código que encuentra una base más nueva.
+ */
+async function openComplete() {
+  let db = await openVersion();
+  if (STORES.some(([name]) => !db.objectStoreNames.contains(name))) {
+    const next = db.version + 1;
+    db.close();
+    db = await openVersion(next);
+  }
+  // Otra pestaña actualizó la base: se cierra y la próxima operación la vuelve a abrir.
+  db.onversionchange = () => { db.close(); dbPromise = null; };
+  return db;
+}
+
+export function openDB() {
+  dbPromise ||= openComplete();
   return dbPromise;
 }
 

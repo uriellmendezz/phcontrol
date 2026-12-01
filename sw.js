@@ -104,10 +104,12 @@ const OPTIONAL = [
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(SHELL);
-    await cache.addAll(ASSETS);
+    // 'reload' saltea la caché del navegador: si no, una versión nueva podía guardar archivos viejos
+    // (o mezclados con nuevos) y la app no abría.
+    await cache.addAll(ASSETS.map((url) => new Request(url, { cache: 'reload' })));
     await Promise.all(OPTIONAL.map(async (url) => {
       try {
-        const res = await fetch(url, { mode: url.startsWith('http') ? 'cors' : 'same-origin' });
+        const res = await fetch(url, { mode: url.startsWith('http') ? 'cors' : 'same-origin', cache: 'reload' });
         if (res.ok) await cache.put(url, res);
       } catch { /* se reintenta en tiempo de ejecución */ }
     }));
