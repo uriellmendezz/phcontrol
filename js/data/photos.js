@@ -1,12 +1,14 @@
 /**
  * Fotos: se comprimen en el dispositivo (máx. 1280 px, JPEG 0.7), se guardan en IndexedDB
- * con referencia "loc:<id>" y al sincronizar se suben a Drive (la hoja guarda solo el fileId).
- * Las fotos de Drive se descargan a través del Apps Script (la carpeta sigue privada) y se cachean.
+ * con referencia "loc:<id>" y al sincronizar se suben al bucket privado "fotos" de Supabase Storage
+ * (el registro guarda solo el nombre del objeto). Las fotos se descargan con la sesión y se cachean.
  */
 import { idb } from './db.js';
-import { call, isConfigured } from './api.js';
+import { isConfigured } from './api.js';
+import { getClient } from './supabase.js';
 import { uid } from '../util/format.js';
 
+const BUCKET = 'fotos';
 const MAX = 1280;
 const QUALITY = 0.7;
 const urlCache = new Map();
@@ -59,8 +61,9 @@ export async function photoUrl(ref) {
   let entry = await idb.get('fotos', ref);
   if (!entry && !isLocalRef(ref) && isConfigured() && navigator.onLine) {
     try {
-      const r = await call('getPhoto', { fileId: ref }, { timeout: 60000 });
-      const blob = base64ToBlob(r.data, r.mime);
+      const sb = await getClient();
+      const { data: blob, error } = await sb.storage.from(BUCKET).download(ref);
+      if (error || !blob) return null;
       entry = { id: ref, blob, creado: Date.now() };
       await idb.put('fotos', entry);
     } catch { return null; }
@@ -77,16 +80,25 @@ export async function photoBlob(ref) {
   return e?.blob || null;
 }
 
-/** Sube una foto local a Drive y devuelve el fileId (y cachea el blob con esa clave). */
+/**
+ * Sube una foto local a Storage y devuelve su nombre de objeto (y cachea el blob con esa clave).
+ * El nombre sale de la referencia local, así que un reintento sobrescribe y no duplica.
+ */
 export async function upload(ref) {
   const entry = await idb.get('fotos', ref);
   if (!entry) return null; // la foto local se perdió: se deja la referencia vacía
-  const data = await blobToBase64(entry.blob);
-  const r = await call('uploadPhoto', { name: ref.replace('loc:', 'ph_') + '.jpg', mime: 'image/jpeg', data }, { timeout: 90000 });
-  await idb.put('fotos', { id: r.fileId, blob: entry.blob, creado: Date.now() });
+  const sb = await getClient();
+  const name = ref.replace('loc:', 'ph_');
+  const { error } = await sb.storage.from(BUCKET).upload(name, entry.blob, { contentType: 'image/jpeg', upsert: true });
+  if (error) {
+    const e = new Error(error.message || 'No se pudo subir la foto');
+    if (/jwt|expired/i.test(error.message || '')) e.message = 'Sesión vencida';
+    throw e;
+  }
+  await idb.put('fotos', { id: name, blob: entry.blob, creado: Date.now() });
   await idb.del('fotos', ref);
-  if (urlCache.has(ref)) urlCache.set(r.fileId, urlCache.get(ref));
-  return r.fileId;
+  if (urlCache.has(ref)) urlCache.set(name, urlCache.get(ref));
+  return name;
 }
 
 export function blobToBase64(blob) {
@@ -105,13 +117,6 @@ export function blobToDataURL(blob) {
     fr.readAsDataURL(blob);
   });
 }
-function base64ToBlob(b64, mime = 'image/jpeg') {
-  const bin = atob(b64);
-  const arr = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-  return new Blob([arr], { type: mime });
-}
-
 /** Rellena todas las <img data-photo="ref"> dentro de root (lazy, al entrar en pantalla). */
 const io = 'IntersectionObserver' in window ? new IntersectionObserver((entries) => {
   for (const e of entries) {

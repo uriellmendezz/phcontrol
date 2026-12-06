@@ -1,6 +1,6 @@
 /**
  * Ajustes de la app. Se guardan como un registro de la entidad `config` (id "app"),
- * así viajan a la pestaña Config de la hoja. La URL y el token NO van acá (ver api.js).
+ * así viajan a la tabla config de Supabase. La sesión NO va acá (ver api.js).
  */
 import { get, save } from './store.js';
 

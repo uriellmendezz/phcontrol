@@ -1,6 +1,6 @@
 /**
  * Repositorio local: caché en memoria + IndexedDB + cola de sincronización.
- * Toda escritura queda primero en el dispositivo; la sincronización con Sheets es posterior.
+ * Toda escritura queda primero en el dispositivo; la sincronización con Supabase es posterior.
  */
 import { idb } from './db.js';
 import { ENTITIES, normalize } from './schema.js';
@@ -64,7 +64,7 @@ export async function saveMany(entity, list) {
   return out;
 }
 
-/** Borrado lógico (eliminado = TRUE) para que el borrado viaje a la hoja y a otros dispositivos. */
+/** Borrado lógico (eliminado = TRUE) para que el borrado viaje al servidor y a otros dispositivos. */
 export async function remove(entity, id) {
   const prev = cache[entity].get(id);
   if (!prev) return;
@@ -82,7 +82,7 @@ export async function applyRemote(entity, rec) {
   cache[entity].set(rec.id, rec);
 }
 
-/** Todos los registros, incluidos los eliminados (para comparar con la hoja). */
+/** Todos los registros, incluidos los eliminados (para comparar con el servidor). */
 export const allRaw = (entity) => [...(cache[entity]?.values() || [])];
 
 /** Vuelve a poner en la cola un registro tal como está, sin cambiar su fecha de actualización. */

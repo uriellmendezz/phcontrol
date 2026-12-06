@@ -1,10 +1,10 @@
 # Pulcro Piletas
 
 PWA de gestión para el mantenimiento de piletas (zona norte de Córdoba). Funciona sin conexión,
-guarda todo primero en el iPhone y sincroniza con una Google Sheet privada a través de Apps Script.
+guarda todo primero en el dispositivo y sincroniza con Supabase (Postgres) entre todos tus dispositivos.
 
 - **Costo cero:** HTML + CSS + JavaScript (ES modules), sin build. Hosting en GitHub Pages.
-- **Datos:** Google Sheets (privada) + Google Drive (fotos, privada) vía Apps Script Web App.
+- **Datos:** Supabase: Postgres (con RLS), Auth (email y contraseña), Storage (fotos, bucket privado) y Realtime. Antes: Google Sheets + Apps Script (ver sección 2.8).
 - **Clima:** Open-Meteo (sin API key).
 - **Librerías:** Chart.js 4.4.1 y html-to-image 1.11.11 desde jsDelivr (versión fija; el Service Worker las deja offline).
 
@@ -19,9 +19,11 @@ phcontrol/
 ├── sw.js                      Service Worker (precache + offline). Subí VERSION en cada deploy
 ├── .nojekyll                  Evita que GitHub Pages procese el sitio con Jekyll
 ├── .gitignore                 Excluye tu material privado del repo público
-├── apps-script/
-│   ├── Code.gs                API sobre la hoja (pegar en Apps Script)
-│   └── appsscript.json        Manifiesto del script (zona horaria, permisos)
+├── supabase/
+│   └── schema.sql             Tablas, trigger "el último gana", RLS, Realtime y bucket de fotos (pegar en el SQL Editor)
+├── scripts/
+│   └── migrar-desde-sheets.mjs  Migración única de Google Sheets → Supabase (corre en tu PC)
+├── apps-script/               (retirado) backend anterior sobre Google Sheets, solo como respaldo
 ├── assets/
 │   ├── logo/                  main-logo.png, logo-white/azul.png (horizontal), logo-vertical-*.png, isotipo-*.png
 │   ├── icons/                 180, 192, 512 y maskable (isotipo sobre azul)
@@ -46,79 +48,68 @@ phcontrol/
 
 ---
 
-## 2. Configurar Google (hoja + Apps Script) — paso a paso
+## 2. Configurar Supabase — paso a paso
 
-### 2.1 Crear la hoja
-1. Entrá a https://sheets.new con tu cuenta de Google. Nombrala **Pulcro Piletas**.
-2. No hace falta crear pestañas: el script las crea solo (Clientes, Piletas, Visitas, Agenda, Trabajos, Stock, Ventas, Compras, Config).
-3. La hoja queda **privada**. No la compartas.
+### 2.1 Crear el proyecto
+1. Entrá a https://supabase.com, creá una cuenta y **New project** (plan Free). Región: **South America (São Paulo)**.
+2. Elegí una contraseña de base de datos y guardala en tu gestor de contraseñas.
 
-### 2.2 Pegar el script
-1. En la hoja: **Extensiones → Apps Script**. (Tiene que ser desde la hoja: el script queda "vinculado").
-2. Borrá el contenido de `Código.gs` y pegá **todo** `apps-script/Code.gs`.
-3. Engranaje **Configuración del proyecto** → tildá *"Mostrar el archivo de manifiesto appsscript.json en el editor"*.
-   Volvé al editor, abrí `appsscript.json` y reemplazalo por el de `apps-script/appsscript.json`.
-4. Guardá (Ctrl/Cmd + S).
+### 2.2 Crear las tablas
+1. **SQL Editor → New query**, pegá **todo** `supabase/schema.sql` y **Run**.
+2. Crea una tabla por entidad (clientes, piletas, visitas, agenda, trabajos, stock, ventas, compras, config), el trigger
+   "el último en escribir gana", la seguridad por filas (RLS: solo un usuario con sesión lee o escribe), Realtime y el bucket privado `fotos`.
+3. Se puede correr más de una vez sin perder datos.
 
-### 2.3 Crear el token secreto
-1. Generá un token largo y aleatorio. Opción simple: en el editor de Apps Script creá una función temporal
-   `function t(){ Logger.log(Utilities.getUuid() + Utilities.getUuid()); }`, ejecutala y copiá el resultado del registro. Después borrá la función.
-2. **Configuración del proyecto → Propiedades del script → Agregar propiedad**:
-   - Propiedad: `TOKEN`
-   - Valor: el token que generaste
-3. Guardalo también en tu gestor de contraseñas. **Nunca** lo pongas en el código ni en el repo.
+### 2.3 Crear tu usuario
+1. **Authentication → Users → Add user → Create new user**: tu email y una contraseña (marcá *Auto Confirm User*).
+2. **Authentication → Sign In / Providers → Email** (o *Settings*): desactivá **Allow new users to sign up**. Así nadie más puede crear cuentas.
 
-### 2.4 Inicializar y autorizar
-1. En el editor, elegí la función **`inicializar`** y tocá **Ejecutar**.
-2. Google pide permisos (hoja actual y Drive). Como el script es tuyo, aparece "Google no verificó esta app":
-   **Configuración avanzada → Ir a Pulcro Piletas (no seguro) → Permitir**.
-3. En el registro vas a ver las pestañas creadas y el enlace a la carpeta **phcontrol-fotos** en tu Drive (privada).
+### 2.4 Conectar la app
+1. **Project Settings → API**: copiá **Project URL** y la clave **anon / public**.
+2. Pegalas en `js/config.js` (`SUPABASE_URL`, `SUPABASE_ANON_KEY`). No son secretas: los datos los protege RLS.
+3. **Nunca** pegues la clave `service_role` en el código: ignora RLS.
 
-### 2.5 Desplegar como Web App
-1. **Implementar → Nueva implementación** → tipo **Aplicación web**.
-2. *Ejecutar como:* **Yo**. *Quién tiene acceso:* **Cualquier persona**.
-   (Es necesario para que la PWA pueda llamarlo sin login de Google. La seguridad la da el token: sin token, el script rechaza todo.)
-3. **Implementar** → copiá la **URL de la aplicación web** (termina en `/exec`).
-4. Si después cambiás `Code.gs`: **Implementar → Administrar implementaciones → Editar (lápiz) → Versión: Nueva versión → Implementar**. Así la URL no cambia.
+### 2.5 Migrar lo que ya tenés en Google Sheets (una sola vez)
+1. Abrí la app vieja en cada dispositivo y esperá a que diga *Sincronizado* (cola vacía).
+2. Agregá al `.env` de la raíz (ya está ignorado por git) estas dos líneas, junto a `USUARIO` y `PASSWORD`:
+   `SUPABASE_URL=https://xxxx.supabase.co` y `SUPABASE_SERVICE_KEY=` (la `service_role`, Project Settings → API).
+3. `node scripts/migrar-desde-sheets.mjs` (Node 22.12+). Sube todas las filas, pasa las fotos de Drive a Storage y compara cantidades.
+   `--solo-contar` no escribe nada; `--sin-fotos` omite las fotos. Se puede repetir sin duplicar.
+4. Publicá la app nueva (sección 5) e ingresá en cada dispositivo con tu email y contraseña: lo que hubiera quedado sin subir en
+   un dispositivo se sube solo, y el resto se baja.
 
-### 2.6 Crear tu usuario e ingresar
-1. Abrí la hoja **Pulcro Piletas** en Google Sheets. Arriba aparece el menú **Pulcro Piletas** (si no está, recargá la hoja).
-2. **Pulcro Piletas → Crear o cambiar usuario**: elegí usuario y contraseña (mínimo 8 caracteres). La primera vez Google pide autorizar el script.
-3. En la app, ingresá con ese usuario y contraseña. La sesión dura un año en cada dispositivo y la app sigue funcionando sin señal.
-4. **Pulcro Piletas → Cerrar sesión en todos los dispositivos** invalida todas las sesiones (por ejemplo, si perdés el teléfono).
+### 2.6 Cómo viaja cada dato
+- **Entidades**: tabla con el mismo nombre; columnas = `ENTITIES` de `js/data/schema.js`. `''` en número, fecha y hora se guarda como `NULL`.
+  Si agregás un campo a la app, agregalo también a la tabla (`alter table … add column …`) antes de publicar.
+- **Fotos**: se comprimen en el teléfono (máx. 1280 px, JPEG 0,7), se guardan en IndexedDB y al sincronizar se suben al bucket
+  privado `fotos`. En el registro solo queda el nombre del archivo; las fotos migradas de Drive conservan su ID como nombre.
+- **Edición manual** en el Table Editor: poné también en `actualizado_en` la fecha y hora de ahora (ISO), o el trigger ignora el cambio.
 
-La URL del Web App está en `js/config.js` (no es secreta). El token maestro de `secreto.gs` sigue sirviendo como acceso avanzado
-(Ajustes → Conexión avanzada) y nunca se sube al repositorio. La contraseña se guarda en el script solo como hash.
+### 2.7 Seguridad
+- Sin sesión no se lee ni se escribe nada (RLS). La anon key sola no da acceso a los datos.
+- Las sesiones se renuevan solas; si perdés un dispositivo: Authentication → Users → tu usuario → *Sign out*, o cambiá la contraseña.
 
-### ¿Por qué `Content-Type: text/plain`? (CORS)
-Apps Script no responde a las peticiones `OPTIONS` (preflight de CORS). Un `POST` con `Content-Type: application/json`
-dispararía ese preflight y fallaría. Con `text/plain` el navegador lo considera una *simple request*: no hay preflight,
-el cuerpo igual es JSON, Apps Script responde con un redirect 302 a `script.googleusercontent.com` y esa respuesta trae
-`Access-Control-Allow-Origin: *`. Por eso también se envía con `credentials: 'omit'`. Todo está en `js/data/api.js`.
-
-### Fotos
-Se comprimen en el iPhone (máx. 1280 px, JPEG 0,7), se guardan en IndexedDB y al sincronizar se suben a la carpeta
-privada **phcontrol-fotos** de tu Drive. En la hoja solo queda el ID del archivo. Para verlas desde otro dispositivo,
-la app las pide al script (con token) y las cachea; la carpeta nunca se hace pública.
+### 2.8 Apps Script y la hoja (retirados)
+La app ya no usa `apps-script/`. Queda como respaldo histórico: dejá la hoja como está y no la compartas. Cuando confirmes que
+todo está bien en Supabase podés borrar la carpeta `apps-script/` del repositorio.
 
 ---
 
 ## 3. Sincronización, offline y conflictos
 
 - **Toda escritura** va primero a IndexedDB y a una **cola** (en la misma transacción). La cola se procesa al guardar,
-  al volver la conexión, al volver a la app y cada 60 s si hay pendientes; con errores reintenta con espera creciente (30 s → 5 min).
-- **Entre dispositivos**: con la app a la vista se buscan cambios cada minuto, y también al volver a ella. Si algo
-  no aparece, en el dispositivo donde se cargó usá Ajustes → *Sincronizar todo de nuevo* (vuelve a subir lo que falte).
-  Una fila borrada a mano en la hoja reaparece con esa opción: para borrar, hacelo desde la app.
+  al volver la conexión y al volver a la app; con errores reintenta con espera creciente (30 s → 5 min).
+- **Entre dispositivos**: **Supabase Realtime** avisa al instante cuando otro dispositivo guarda algo y la app baja ese registro.
+  Como red de seguridad también se buscan cambios al abrir, al volver a la app, al reconectar Realtime y cada 5 min a la vista.
+  Si algo no aparece, usá Ajustes → *Sincronizar todo de nuevo* (compara todo y vuelve a subir lo que falte).
 - **Indicador** en el header: *Sincronizado / Pendiente (N) / Sin conexión / Error / Sin conectar*. Tocalo para sincronizar o ver el detalle.
-- **Conflictos: gana el último en escribir**, comparando `actualizado_en`. El servidor descarta un registro más viejo que el
-  suyo y devuelve el suyo; al bajar cambios, un registro remoto nunca pisa uno local que todavía está en la cola.
-- **Borrados**: son lógicos (`eliminado = TRUE`) para que viajen a la hoja y a otros dispositivos. Un cliente eliminado
+- **Conflictos: gana el último en escribir**, comparando `actualizado_en`. El trigger de la base descarta un registro más viejo
+  (o igual) que el guardado; el dispositivo baja el del servidor; al bajar cambios, un registro remoto nunca pisa uno local que todavía está en la cola.
+- **Borrados**: son lógicos (`eliminado = TRUE`) para que viajen al servidor y a otros dispositivos. Un cliente eliminado
   deja de verse en la agenda y se puede restaurar desde Clientes → Eliminados (vuelven sus piletas y turnos).
-- **Edición manual de la hoja**: el trigger `onEdit` actualiza `actualizado_en` y `servidor_en`, así la app baja el cambio.
 - **Borradores**: los formularios (visita, cliente, pileta, agenda) se guardan mientras escribís y se recuperan si se cierra la app.
 - **iOS** puede borrar el almacenamiento de una PWA poco usada: la app pide almacenamiento persistente, avisa antes de cerrar
-  con cambios pendientes y en Ajustes muestra la cola. Lo sincronizado vive en Sheets.
+  con cambios pendientes y en Ajustes muestra la cola. Lo sincronizado vive en Supabase.
 
 ---
 
@@ -189,7 +180,7 @@ Antes del primer push, revisá con `git status` que **no** aparezcan `Entregas/`
 
 **Cámara y fotos**
 - [ ] "Foto antes / después" abre la cámara trasera; la vista previa aparece al instante.
-- [ ] Guardar con señal: el indicador pasa por "Sincronizando…" y la foto aparece en Drive → phcontrol-fotos.
+- [ ] Guardar con señal: el indicador pasa por "Sincronizando…" y la foto aparece en Supabase → Storage → fotos.
 
 **Offline**
 - [ ] Modo avión → abrir la app desde el ícono: abre y navega todas las secciones (incluido Teórico).
@@ -229,12 +220,12 @@ Antes del primer push, revisá con `git status` que **no** aparezcan `Entregas/`
 
 ## 8. Limitaciones conocidas
 
-- **No probé el Apps Script contra tu cuenta** (necesita tu Google). Sí probé la app completa en local: alta de cliente con pileta y coordenadas, agenda semanal con detección de solapamiento, calculadora, registro desde la calculadora con descuento de stock, borrado con devolución de stock, tarjeta exportable (1080 px) y apertura offline con el servidor apagado.
+- **No probé contra tu proyecto de Supabase** (necesita tu cuenta). Sí probé la app completa en local: alta de cliente con pileta y coordenadas, agenda semanal con detección de solapamiento, calculadora, registro desde la calculadora con descuento de stock, borrado con devolución de stock, tarjeta exportable (1080 px) y apertura offline con el servidor apagado.
 - **Compartir archivos** (`navigator.share` con imagen) funciona en Safari iOS 15+; en navegadores de escritorio que no lo soportan aparece solo "Descargar".
 - **Enlaces cortos de Maps** (`maps.app.goo.gl`) se guardan tal cual y "Ir" los abre, pero el navegador no puede sacarles las coordenadas: ese cliente no aparece en el mapa de la app ni tiene clima propio. Para eso usá "Usar mi ubicación actual" o un enlace largo.
-- Apps Script tiene cuotas diarias gratuitas (sobradas para un solo usuario) y cada llamada tarda 1–3 s.
+- El plan gratuito de Supabase pausa el proyecto tras 1 semana sin actividad (se reactiva con un clic en el panel) y tiene 1 GB de Storage; para uso diario no se pausa.
 - El borrado de una visita devuelve los productos al stock; editar un producto de Stock no recalcula visitas pasadas.
-- Si editás la hoja a mano, respetá los formatos: fechas `AAAA-MM-DD`, horas `HH:MM`, decimales con punto.
+- Si editás una fila a mano en Supabase, respetá los formatos (fechas `AAAA-MM-DD`, horas `HH:MM`) y actualizá `actualizado_en` (ver 2.6).
 
 ## 9. Próximos pasos opcionales
 

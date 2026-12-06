@@ -10,7 +10,7 @@ import { toast } from '../ui/toast.js';
 import { navigate } from '../router.js';
 import { fullName, money, fdate, num, relDay, today } from '../util/format.js';
 import { ESTADOS, isActive } from '../domain/agenda.js';
-import { tipoInfo, tipoCorto, trabajosDe, porCobrar, estadoTrabajo, guardarTrabajo } from '../domain/trabajos.js';
+import { tipoInfo, tipoCorto, trabajosDe, porCobrar, estadoTrabajo, guardarTrabajo, esTrabajo, tipoDeTrabajo } from '../domain/trabajos.js';
 
 export default async function clienteDetalle(root, ctx) {
   const charts = [];
@@ -28,7 +28,7 @@ export default async function clienteDetalle(root, ctx) {
     const pendientes = [
       ...all('visitas').filter((v) => v.cliente_id === c.id && v.estado_pago === 'pendiente').map((v) => ({ ...v, titulo: tipoInfo(v.tipo).label, href: `#/visitas/${v.id}` })),
       ...all('ventas').filter((v) => v.cliente_id === c.id && v.estado_pago === 'pendiente').map((v) => ({ ...v, titulo: `Venta: ${v.producto}`, href: '#/stock?tab=ventas' })),
-      ...trabajos.filter(porCobrar).map((t) => ({ ...t, titulo: 'Vaciado', href: `#/trabajos/${t.id}`, fecha: t.fecha_fin || t.fecha }))
+      ...trabajos.filter(porCobrar).map((t) => ({ ...t, titulo: tipoInfo(tipoDeTrabajo(t)).label, href: `#/trabajos/${t.id}`, fecha: t.fecha_fin || t.fecha }))
     ];
 
     mount(root, html`
@@ -77,9 +77,9 @@ export default async function clienteDetalle(root, ctx) {
       </section>
 
       ${trabajos.length ? html`<section class="section">
-        <div class="section-head"><h2 class="section-title">Vaciados</h2></div>
+        <div class="section-head"><h2 class="section-title">Trabajos</h2></div>
         <div class="list">${trabajos.map((t) => html`<a class="list-item" href="#/trabajos/${t.id}">
-          <div class="li-main"><div class="li-title">Desde el ${fdate(t.fecha)}</div><div class="li-sub">${t.monto !== '' ? money(t.monto) : 'Sin precio'}</div></div>
+          <div class="li-main"><div class="li-title">${tipoInfo(tipoDeTrabajo(t)).label} · desde el ${fdate(t.fecha)}</div><div class="li-sub">${t.monto !== '' ? money(t.monto) : 'Sin precio'}</div></div>
           <span class="badge ${estadoTrabajo(t).badge}">${estadoTrabajo(t).label}</span>${icon('chevron', 'li-chevron')}</a>`)}</div>
       </section>` : ''}
 
@@ -104,7 +104,7 @@ export default async function clienteDetalle(root, ctx) {
           const ph = rangeStatus(v.ph, rangos.ph); const cl = rangeStatus(v.cloro, rangos.cloro);
           return html`<a class="list-item" href="#/visitas/${v.id}">
             <div class="li-main"><div class="li-title">${fdate(v.fecha)}${v.hora ? ` · ${v.hora}` : ''}</div>
-              <div class="row" style="gap:6px;margin-top:4px">${v.tipo ? html`<span class="badge ${v.tipo === 'vaciado' ? 'warn' : 'info'}">${tipoCorto(v.tipo)}</span>` : ''}${v.ph !== '' ? html`<span class="badge ${ph}">pH ${num(v.ph)}</span>` : ''}${v.cloro !== '' ? html`<span class="badge ${cl}">Cl ${num(v.cloro)}</span>` : ''}</div></div>
+              <div class="row" style="gap:6px;margin-top:4px">${v.tipo ? html`<span class="badge ${esTrabajo(v.tipo) ? 'warn' : 'info'}">${tipoCorto(v.tipo)}</span>` : ''}${v.ph !== '' ? html`<span class="badge ${ph}">pH ${num(v.ph)}</span>` : ''}${v.cloro !== '' ? html`<span class="badge ${cl}">Cl ${num(v.cloro)}</span>` : ''}</div></div>
             ${v.monto !== '' ? html`<span class="mono small">${money(v.monto)}</span>` : ''}${icon('chevron', 'li-chevron')}</a>`;
         })}</div>` : emptyState({ ic: 'tube', title: 'Sin visitas todavía', action: { label: 'Registrar visita', href: `#/visitas/nueva?cliente=${c.id}` } })}
       </section>
@@ -144,7 +144,7 @@ export default async function clienteDetalle(root, ctx) {
   });
   on(root, 'click', '[data-action="pay-all"]', async () => {
     const id = ctx.params.id;
-    const ok = await confirmDialog({ title: 'Saldar deuda', message: `Se marcan como pagadas todas las visitas, ventas y vaciados pendientes (${money(saldoCliente(id))}).`, confirm: 'Saldar' });
+    const ok = await confirmDialog({ title: 'Saldar deuda', message: `Se marcan como pagadas todas las visitas, ventas y trabajos pendientes (${money(saldoCliente(id))}).`, confirm: 'Saldar' });
     if (!ok) return;
     for (const v of all('visitas').filter((x) => x.cliente_id === id && x.estado_pago === 'pendiente')) await save('visitas', { ...v, estado_pago: 'pagado' });
     for (const v of all('ventas').filter((x) => x.cliente_id === id && x.estado_pago === 'pendiente')) await save('ventas', { ...v, estado_pago: 'pagado' });

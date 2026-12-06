@@ -9,6 +9,8 @@
 !/manifest.webmanifest
 !/sw.js
 !/apps-script/
+!/supabase/
+!/scripts/
 !/assets/
 !/css/
 !/data/

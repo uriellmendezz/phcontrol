@@ -1,7 +1,7 @@
 /** Arranque de Pulcro Piletas. */
 import { openDB, requestPersistence } from './data/db.js';
 import { loadAll, bus } from './data/store.js';
-import { loadConnection, isConfigured, saveConnection, getConnection } from './data/api.js';
+import { loadConnection, isConfigured } from './data/api.js';
 import { showLogin } from './views/login.js';
 import { initSync, getStatus, syncNow } from './data/sync.js';
 import { startRouter, navigate } from './router.js';
@@ -120,11 +120,10 @@ async function boot() {
   requestPersistence();
   setupSyncPill();
   setupUnloadWarning();
-  // Si el servidor rechaza la sesión (vencida o cerrada desde la hoja), se pide ingresar de nuevo.
+  // Si Supabase rechaza la sesión (vencida o revocada), se pide ingresar de nuevo.
   // Los datos del teléfono no se borran: se suben al volver a ingresar.
-  bus.addEventListener('auth-expired', async () => {
+  bus.addEventListener('auth-expired', () => {
     if (document.getElementById('login')) return;
-    await saveConnection({ url: getConnection().url, token: '', usuario: '' });
     showLogin({ message: 'Tu sesión venció o se cerró. Volvé a ingresar.', onDone: () => syncNow() });
   });
   const start = () => { initSync(); startRouter(); };

@@ -1,5 +1,7 @@
 /** Carga diferida de librerías de CDN (versión fija). El Service Worker las deja disponibles offline. */
 const LIBS = {
+  // Copia local (no de CDN): la app tiene que poder abrir y ver su sesión sin conexión.
+  supabase: { url: 'js/vendor/supabase.js', global: 'supabase' },
   chart: { url: 'https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js', global: 'Chart' },
   htmlToImage: { url: 'https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/dist/html-to-image.js', global: 'htmlToImage' },
   leaflet: { url: 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js', global: 'L', css: 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css' }

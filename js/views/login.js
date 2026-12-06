@@ -1,5 +1,5 @@
 /**
- * Pantalla de ingreso (usuario y contraseña). Se muestra sobre toda la app cuando el dispositivo
+ * Pantalla de ingreso (email y contraseña de Supabase). Se muestra sobre toda la app cuando el dispositivo
  * no tiene sesión. Una vez que ingresás, la sesión dura un año y la app funciona sin conexión.
  */
 import { html, mount, formData, showErrors } from '../ui/dom.js';
@@ -21,14 +21,14 @@ export function showLogin({ message = '', onDone } = {}) {
       <form class="login-card form" novalidate>
         <h1 class="login-title">Ingresar</h1>
         ${message ? html`<div class="alert warn">${icon('info')}<p>${message}</p></div>` : ''}
-        <div class="field"><label for="lg-user">Usuario</label>
-          <input class="input" id="lg-user" name="usuario" autocomplete="username" autocapitalize="off" spellcheck="false" required></div>
+        <div class="field"><label for="lg-user">Email</label>
+          <input class="input" id="lg-user" name="usuario" type="email" inputmode="email" autocomplete="username" autocapitalize="off" spellcheck="false" required></div>
         <div class="field"><label for="lg-pass">Contraseña</label>
           <div class="input-group"><input class="input" id="lg-pass" name="password" type="password" autocomplete="current-password" required>
           <button class="btn btn-soft" type="button" data-toggle aria-label="Mostrar u ocultar contraseña">Ver</button></div></div>
         <p class="form-error" id="lg-error" role="alert" hidden></p>
         <button class="btn btn-block" type="submit">${icon('check')}Ingresar</button>
-        <p class="xsmall muted login-help">¿Primera vez? Creá tu usuario desde tu hoja de Google Sheets: menú <strong>Pulcro Piletas → Crear o cambiar usuario</strong>.</p>
+        <p class="xsmall muted login-help">¿Primera vez? Tu usuario se crea en Supabase: <strong>Authentication → Users → Add user</strong>.</p>
       </form>
     </div>`);
   document.body.appendChild(el);
@@ -45,7 +45,7 @@ export function showLogin({ message = '', onDone } = {}) {
     e.preventDefault();
     const d = formData(form);
     const errors = {};
-    if (!d.usuario) errors.usuario = 'Ingresá tu usuario.';
+    if (!d.usuario) errors.usuario = 'Ingresá tu email.';
     if (!form.password.value) errors.password = 'Ingresá tu contraseña.';
     if (!showErrors(form, errors)) return;
     if (!navigator.onLine) { err.textContent = 'Necesitás conexión para ingresar. Después la app funciona sin señal.'; err.hidden = false; return; }

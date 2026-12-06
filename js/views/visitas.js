@@ -4,7 +4,7 @@ import { pageHead, emptyState, rangeStatus } from '../ui/components.js';
 import { all, get, clientes, byDateDesc } from '../data/store.js';
 import { settings } from '../data/settings.js';
 import { fdate, fullName, money, num, monthTitle } from '../util/format.js';
-import { TIPOS, tipoCorto, porCobrar, estadoTrabajo } from '../domain/trabajos.js';
+import { TIPOS, tipoCorto, porCobrar, estadoTrabajo, esTrabajo, tipoDeTrabajo, etiquetaVisita } from '../domain/trabajos.js';
 
 const PAGO = { pagado: ['Pagado', 'ok'], pendiente: ['Pendiente', 'danger'], sin_cargo: ['Sin cargo', ''] };
 
@@ -23,10 +23,11 @@ export default async function visitas(root, ctx) {
       .sort(byDateDesc);
   }
 
-  /** Los vaciados se cobran aparte: se muestran al filtrar por "Vaciado" o por estado de pago. */
+  /** Los trabajos (vaciado, agua verde) se cobran aparte: se muestran al filtrar por su tipo o por estado de pago. */
   function listTrabajos() {
-    if (f.tipo !== 'vaciado' && !(f.pago && !f.tipo)) return [];
+    if (!esTrabajo(f.tipo) && !(f.pago && !f.tipo)) return [];
     return all('trabajos')
+      .filter((t) => !f.tipo || tipoDeTrabajo(t) === f.tipo)
       .filter((t) => !f.cliente || t.cliente_id === f.cliente)
       .filter((t) => !f.desde || t.fecha >= f.desde)
       .filter((t) => !f.hasta || t.fecha <= f.hasta)
@@ -36,9 +37,9 @@ export default async function visitas(root, ctx) {
 
   function trabajosBlock(trabajos) {
     if (!trabajos.length) return '';
-    return html`<h3 class="list-month">Vaciados · ${money(trabajos.reduce((s, t) => s + (Number(t.monto) || 0), 0))}</h3>
+    return html`<h3 class="list-month">Trabajos · ${money(trabajos.reduce((s, t) => s + (Number(t.monto) || 0), 0))}</h3>
       <div class="list" style="margin-bottom:16px">${trabajos.map((t) => html`<a class="list-item" href="#/trabajos/${t.id}">
-        <div class="li-main"><div class="li-title">${fullName(get('clientes', t.cliente_id))}</div><div class="li-sub">Desde el ${fdate(t.fecha)}</div></div>
+        <div class="li-main"><div class="li-title">${fullName(get('clientes', t.cliente_id))}</div><div class="li-sub">${tipoCorto(tipoDeTrabajo(t))} · desde el ${fdate(t.fecha)}</div></div>
         <div class="right"><div class="strong mono">${t.monto !== '' ? money(t.monto) : ''}</div><span class="badge ${estadoTrabajo(t).badge}">${estadoTrabajo(t).label}</span></div>
       </a>`)}</div>`;
   }
@@ -70,12 +71,13 @@ export default async function visitas(root, ctx) {
             <div class="li-title">${fullName(c)}</div>
             <div class="li-sub">${fdate(v.fecha)}${v.hora ? ` · ${v.hora}` : ''}</div>
             <div class="row" style="gap:6px;margin-top:6px">
-              ${v.tipo ? html`<span class="badge ${v.tipo === 'vaciado' ? 'warn' : 'info'}">${tipoCorto(v.tipo)}</span>` : ''}
+              ${v.tipo ? html`<span class="badge ${esTrabajo(v.tipo) ? 'warn' : 'info'}">${tipoCorto(v.tipo)}</span>` : ''}
+              ${esTrabajo(v.tipo) && etiquetaVisita(v.trabajo_id, { kind: 'visita', id: v.id }) ? html`<span class="badge">${etiquetaVisita(v.trabajo_id, { kind: 'visita', id: v.id })}</span>` : ''}
               ${v.ph !== '' ? html`<span class="badge ${ph}">pH ${num(v.ph)}</span>` : ''}
               ${v.cloro !== '' ? html`<span class="badge ${cl}">Cl ${num(v.cloro)}</span>` : ''}
             </div>
           </div>
-          <div class="right"><div class="strong mono">${v.monto !== '' ? money(v.monto) : ''}</div>${v.tipo === 'vaciado' ? '' : html`<span class="badge ${pc}">${pl}</span>`}</div>
+          <div class="right"><div class="strong mono">${v.monto !== '' ? money(v.monto) : ''}</div>${esTrabajo(v.tipo) ? '' : html`<span class="badge ${pc}">${pl}</span>`}</div>
         </a>`;
       })}</div>`);
   }

@@ -3,10 +3,10 @@
  * - Precache del "shell" (HTML, CSS, JS, íconos, teórico) → la app abre sin conexión.
  * - Librerías de CDN (Chart.js, html-to-image): se intentan precachear; si no, se cachean al primer uso.
  * - Open-Meteo: red primero, caché si no hay señal.
- * - Apps Script: nunca se cachea (los datos viven en IndexedDB).
+ * - Supabase (datos, sesión, fotos, Realtime): nunca se cachea (los datos viven en IndexedDB).
  * Al publicar cambios, subí VERSION para que los iPhones reciban la actualización.
  */
-const VERSION = 'v2.3.0';
+const VERSION = 'v3.1.0';
 // El prefijo "phcontrol-" es histórico: se mantiene para que la limpieza borre las cachés viejas.
 const SHELL = `phcontrol-shell-${VERSION}`;
 const RUNTIME = 'phcontrol-runtime';
@@ -40,6 +40,8 @@ const ASSETS = [
   './js/data/schema.js',
   './js/data/store.js',
   './js/data/api.js',
+  './js/data/supabase.js',
+  './js/vendor/supabase.js',
   './js/data/sync.js',
   './js/data/photos.js',
   './js/data/settings.js',
@@ -133,8 +135,8 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
 
-  // Datos de Google: siempre red (no cachear jamás).
-  if (url.hostname.endsWith('google.com') || url.hostname.endsWith('googleusercontent.com')) return;
+  // Datos de Supabase (y restos de Google): siempre red, no cachear jamás.
+  if (url.hostname.endsWith('supabase.co') || url.hostname.endsWith('supabase.in') || url.hostname.endsWith('google.com') || url.hostname.endsWith('googleusercontent.com')) return;
 
   // Clima: red primero, caché como respaldo.
   if (url.hostname === 'api.open-meteo.com') {

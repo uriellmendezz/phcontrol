@@ -9,7 +9,7 @@ import { toast } from '../ui/toast.js';
 import { navigate } from '../router.js';
 import { today, nowTime, addDays, seasonOf, fdate, longDate, fullName, timeToMin, minToTime, parseNum, capFirst } from '../util/format.js';
 import { ESTADOS, RECURRENCIAS, overlaps, createSeries, createDias, updateOccurrence, seriesDates, label } from '../domain/agenda.js';
-import { tipoInfo, guardarTrabajo } from '../domain/trabajos.js';
+import { tipoInfo, guardarTrabajo, esTrabajo, tipoDeTrabajo, parteDe, etiquetaVisita } from '../domain/trabajos.js';
 import { tipoField, trabajoFields, bindTrabajoFields, readMontoTrabajo } from '../ui/trabajo-fields.js';
 
 export default async function agendaForm(root, ctx) {
@@ -27,10 +27,11 @@ export default async function agendaForm(root, ctx) {
     return fecha0 <= season && byWeeks > season ? season : byWeeks;
   })();
   const trabajo = !item && ctx.query.trabajo ? get('trabajos', ctx.query.trabajo) : null;
-  const base = item ? { ...item, hasta: '' } : {
+  const tipoTrabajo = trabajo ? tipoDeTrabajo(trabajo) : '';
+  const base = item ? { cada: '1', ...item, hasta: '' } : {
     cliente_id: trabajo?.cliente_id || ctx.query.cliente || '', pileta_id: trabajo?.pileta_id || '', fecha: fecha0, hora: ctx.query.hora || nextHour,
-    tipo: trabajo ? 'vaciado' : '', trabajo_id: trabajo?.id || '', dias: '1',
-    duracion: trabajo ? tipoInfo('vaciado').duracion : cfg.agenda.duracion, recurrencia: 'unica', hasta: defaultHasta, notas: ''
+    tipo: tipoTrabajo, trabajo_id: trabajo?.id || '', dias: '1', cada: '1',
+    duracion: trabajo ? tipoInfo(tipoTrabajo).duracion : cfg.agenda.duracion, recurrencia: 'unica', hasta: defaultHasta, notas: ''
   };
   if (!item && base.cliente_id && !base.pileta_id) { const ps = piletasDe(base.cliente_id); if (ps.length === 1) base.pileta_id = ps[0].id; }
   const draft = await getDraft(draftKey);
@@ -38,15 +39,16 @@ export default async function agendaForm(root, ctx) {
   const init = draft && !fromLink && (!item || draft.t > Date.parse(item.actualizado_en)) ? { ...base, ...draft.data } : base;
   const c = item ? get('clientes', item.cliente_id) : null;
   const st = item ? ESTADOS[item.estado] : null;
+  const numeroVisita = item && esTrabajo(item.tipo) ? etiquetaVisita(item.trabajo_id, { kind: 'agenda', id: item.id, visita_id: item.visita_id }) : '';
 
   mount(root, html`
     ${pageHead(item ? 'Visita agendada' : 'Programar visita', item ? `${capFirst(longDate(item.fecha))} · ${item.hora} h` : '')}
     ${item ? html`
       <div class="card">
         <div class="row-between"><p class="card-title">${fullName(c)}</p><span class="badge ${st.badge}">${st.label}</span></div>
-        <p class="card-sub">${c?.direccion || 'Sin dirección'}${item.serie_id && item.tipo !== 'vaciado' ? ` · ${RECURRENCIAS[item.recurrencia] || ''}` : ''}</p>
-        <p style="margin-top:6px"><span class="badge ${item.tipo === 'vaciado' ? 'warn' : ''}">${tipoInfo(item.tipo).label}</span></p>
-        ${item.tipo === 'vaciado' && get('trabajos', item.trabajo_id) ? html`<p style="margin-top:6px"><a class="section-link" href="#/trabajos/${item.trabajo_id}">Ver el vaciado completo →</a></p>` : ''}
+        <p class="card-sub">${c?.direccion || 'Sin dirección'}${item.serie_id && !esTrabajo(item.tipo) ? ` · ${RECURRENCIAS[item.recurrencia] || ''}` : ''}</p>
+        <p style="margin-top:6px"><span class="badge ${esTrabajo(item.tipo) ? 'warn' : ''}">${tipoInfo(item.tipo).label}</span>${numeroVisita ? html` <span class="badge info">${numeroVisita}</span>` : ''}</p>
+        ${esTrabajo(item.tipo) && get('trabajos', item.trabajo_id) ? html`<p style="margin-top:6px"><a class="section-link" href="#/trabajos/${item.trabajo_id}">Ver el trabajo completo →</a></p>` : ''}
         ${quickActions(c, { waText: `Hola ${c?.nombre || ''}! Te confirmo la visita del ${fdate(item.fecha)} a las ${item.hora} h.` })}
         <div class="btn-row" style="margin-top:12px">
           ${item.estado !== 'hecha' ? html`<a class="btn btn-sm" href="#/visitas/nueva?agenda=${item.id}">${icon('check')}Registrar visita</a>` : item.visita_id ? html`<a class="btn btn-sm btn-ghost" href="#/visitas/${item.visita_id}">Ver registro</a>` : ''}
@@ -72,8 +74,11 @@ export default async function agendaForm(root, ctx) {
             <label class="seg-radio"><input type="radio" name="scope" value="serie"> Esta y las siguientes</label>
           </div><p class="field-hint">La fecha nueva se aplica solo a esta visita; hora, duración y notas, a las que elijas.</p></div>` : '')
       : html`
-        <div class="field" id="dias-field"><label for="dias">¿Cuántos días seguidos?</label><input class="input" id="dias" name="dias" inputmode="numeric" autocomplete="off">
-          <p class="field-hint">Si después necesitás más, los agregás desde el mismo vaciado.</p></div>
+        <div class="field" id="dias-field"><label for="dias" id="dias-label">¿Cuántos días seguidos?</label><input class="input" id="dias" name="dias" inputmode="numeric" autocomplete="off">
+          <p class="field-hint" id="dias-hint"></p></div>
+        <div class="field" id="cada-field"><label for="cada">Frecuencia</label><select class="select" id="cada" name="cada">
+          <option value="1">Todos los días</option><option value="2">Cada 2 días</option><option value="3">Cada 3 días</option>
+          <option value="4">Cada 4 días</option><option value="7">Una vez por semana</option></select></div>
         <div class="field" id="rec-field"><label for="rec">Recurrencia</label><select class="select" id="rec" name="recurrencia">
           ${Object.entries(RECURRENCIAS).map(([k, l]) => html`<option value="${k}">${l}</option>`)}</select></div>
         <div class="field" id="hasta-field"><label for="hasta">Repetir hasta</label><input class="input" type="date" id="hasta" name="hasta"><p class="field-hint" id="hasta-hint"></p></div>`}
@@ -97,10 +102,20 @@ export default async function agendaForm(root, ctx) {
     const d = formData(form);
     const box = root.querySelector('#overlap');
     if (!item) {
-      const vaciado = d.tipo === 'vaciado';
+      const vaciado = esTrabajo(d.tipo);
       const rec = vaciado ? 'unica' : d.recurrencia;
       root.querySelector('#dias-field').hidden = !vaciado;
       root.querySelector('#rec-field').hidden = vaciado;
+      // El vaciado son días seguidos; en la recuperación de agua verde las visitas pueden espaciarse.
+      root.querySelector('#cada-field').hidden = d.tipo !== 'agua_verde';
+      if (vaciado) {
+        const agua = d.tipo === 'agua_verde';
+        root.querySelector('#dias-label').textContent = agua ? '¿Cuántas visitas?' : '¿Cuántos días seguidos?';
+        const n = Number(d.dias || 1);
+        const cada = agua ? Number(d.cada || 1) : 1;
+        const ultima = Number.isInteger(n) && n > 1 && d.fecha ? ` Van del ${fdate(d.fecha)} al ${fdate(addDays(d.fecha, (n - 1) * cada))}.` : '';
+        root.querySelector('#dias-hint').textContent = `Si después necesitás más, ${agua ? 'las agregás' : 'los agregás'} desde el mismo trabajo.${ultima}`;
+      }
       root.querySelector('#hasta-field').hidden = rec === 'unica';
       if (rec !== 'unica' && d.fecha && d.hasta) {
         const n = seriesDates(d.fecha, rec, d.hasta).length;
@@ -132,10 +147,11 @@ export default async function agendaForm(root, ctx) {
     if (!d.hora) errors.hora = 'Indicá la hora.';
     const dur = parseNum(d.duracion);
     if (dur === '' || Number.isNaN(dur) || dur < 5 || dur > 600) errors.duracion = 'Entre 5 y 600 minutos.';
-    const vaciado = d.tipo === 'vaciado';
+    const vaciado = esTrabajo(d.tipo);
     const monto = vaciado ? readMontoTrabajo(d, errors) : '';
     const dias = Number(d.dias || 1);
-    if (!item && vaciado && !(Number.isInteger(dias) && dias >= 1 && dias <= 30)) errors.dias = 'Entre 1 y 30 días.';
+    const cada = d.tipo === 'agua_verde' ? Number(d.cada || 1) : 1;
+    if (!item && vaciado && !(Number.isInteger(dias) && dias >= 1 && dias <= 30)) errors.dias = d.tipo === 'agua_verde' ? 'Entre 1 y 30 visitas.' : 'Entre 1 y 30 días.';
     if (!item && !vaciado && d.recurrencia !== 'unica') {
       if (!d.hasta) errors.hasta = 'Indicá hasta cuándo repetir.';
       else if (d.hasta < d.fecha) errors.hasta = 'Tiene que ser posterior a la fecha de inicio.';
@@ -150,8 +166,8 @@ export default async function agendaForm(root, ctx) {
     try {
       const datosTrabajo = async (clienteId) => {
         if (!vaciado) return { tipo: d.tipo, trabajo_id: '' };
-        const t = await guardarTrabajo(d.trabajo_id, { cliente_id: clienteId, pileta_id: d.pileta_id, fecha: d.fecha, monto });
-        return { tipo: 'vaciado', trabajo_id: t.id };
+        const t = await guardarTrabajo(d.trabajo_id, { tipo: d.tipo, cliente_id: clienteId, pileta_id: d.pileta_id, fecha: d.fecha, monto });
+        return { tipo: d.tipo, trabajo_id: t.id };
       };
       if (item) {
         const moved = d.fecha !== item.fecha || d.hora !== item.hora;
@@ -164,7 +180,7 @@ export default async function agendaForm(root, ctx) {
         const nuevo = isNewClientRef(d.cliente_id);
         const clienteId = await ensureCliente(d.cliente_id, 'la agenda');
         const data = { ...(await datosTrabajo(clienteId)), cliente_id: clienteId, pileta_id: d.pileta_id, fecha: d.fecha, hora: d.hora, duracion: dur, recurrencia: d.recurrencia, notas: d.notas };
-        const created = vaciado ? await createDias(data, dias) : await createSeries(data, d.recurrencia === 'unica' ? '' : d.hasta);
+        const created = vaciado ? await createDias(data, dias, cada) : await createSeries(data, d.recurrencia === 'unica' ? '' : d.hasta);
         toast((created.length > 1 ? `${created.length} visitas agendadas` : 'Visita agendada') + (nuevo ? '. El cliente quedó como borrador en Clientes.' : ''), { duration: nuevo ? 5000 : 3200 });
       }
       persist.cancel(); await clearDraft(draftKey);
@@ -181,7 +197,7 @@ export default async function agendaForm(root, ctx) {
       let ans = null;
       const s = sheet({
         title,
-        content: html`<p class="muted">${item.tipo === 'vaciado' ? 'Esta visita es uno de los días de un vaciado.' : `Esta visita es parte de una serie ${RECURRENCIAS[item.recurrencia]?.toLowerCase() || ''}.`}</p>`,
+        content: html`<p class="muted">${esTrabajo(item.tipo) ? `Esta visita es una de las ${parteDe(item.tipo).toLowerCase()}s de ${tipoInfo(item.tipo).para || 'un trabajo'}.` : `Esta visita es parte de una serie ${RECURRENCIAS[item.recurrencia]?.toLowerCase() || ''}.`}</p>`,
         footer: html`<button class="btn btn-ghost" type="button" data-s="una">Solo esta</button><button class="btn btn-danger" type="button" data-s="serie">Esta y siguientes</button>`,
         onClose: () => resolve(ans)
       });

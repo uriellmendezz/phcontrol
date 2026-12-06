@@ -9,7 +9,7 @@ import { toast } from '../ui/toast.js';
 import { navigate } from '../router.js';
 import { today, nowTime, parseNum, num, money, fdatetime } from '../util/format.js';
 import { PARAMS } from '../domain/chem.js';
-import { guardarTrabajo, cerrarTurnos } from '../domain/trabajos.js';
+import { guardarTrabajo, cerrarTurnos, esTrabajo, tipoDeTrabajo, etiquetaVisita } from '../domain/trabajos.js';
 import { tipoField, trabajoFields, bindTrabajoFields, readMontoTrabajo } from '../ui/trabajo-fields.js';
 
 const OPTIONAL = ['alcalinidad', 'estabilizante'];
@@ -28,7 +28,7 @@ export default async function visitaForm(root, ctx) {
     cliente_id: agenda?.cliente_id || trabajo?.cliente_id || ctx.query.cliente || '',
     pileta_id: agenda?.pileta_id || trabajo?.pileta_id || '',
     agenda_id: agenda?.id || '',
-    tipo: trabajo ? 'vaciado' : agenda?.tipo || '',
+    tipo: trabajo ? tipoDeTrabajo(trabajo) : agenda?.tipo || '',
     trabajo_id: trabajo?.id || agenda?.trabajo_id || '',
     fecha: today(),
     hora: nowTime(),
@@ -107,7 +107,7 @@ export default async function visitaForm(root, ctx) {
 
       <p class="fieldset-title">Cobro</p>
       ${trabajoFields({ cobro: true })}
-      ${existing && existing.tipo !== 'vaciado' && Number(existing.monto) > 0 ? html`<p class="field-hint" id="monto-aviso" hidden>En un vaciado el cobro va en el trabajo: el monto de esta visita (${money(existing.monto)}) deja de contarse aparte.</p>` : ''}
+      ${existing && !esTrabajo(existing.tipo) && Number(existing.monto) > 0 ? html`<p class="field-hint" id="monto-aviso" hidden>En un trabajo (vaciado, agua verde) el cobro va en el trabajo: el monto de esta visita (${money(existing.monto)}) deja de contarse aparte.</p>` : ''}
       <div class="grid-2" id="cobro-visita">
         <div class="field"><label for="monto">Monto</label><div class="input-suffix"><input class="input" id="monto" name="monto" inputmode="decimal" placeholder="0" autocomplete="off"><span>$</span></div></div>
         <div class="field"><label for="pago">Estado de pago</label><select class="select" id="pago" name="estado_pago">
@@ -123,13 +123,13 @@ export default async function visitaForm(root, ctx) {
   const form = root.querySelector('#vf');
   fillForm(form, { ...init, ph: fmt(init.ph), cloro: fmt(init.cloro), alcalinidad: fmt(init.alcalinidad), estabilizante: fmt(init.estabilizante), monto: init.monto === '' ? '' : String(init.monto) });
   const prodsBox = root.querySelector('#prods');
-  // Al pasar a vaciado una visita ya cobrada, su monto se propone como precio del trabajo.
+  // Al pasar a trabajo (vaciado, agua verde) una visita ya cobrada, su monto se propone como precio del trabajo.
   const trabajoUI = bindTrabajoFields(form, {
     init,
-    defaults: existing && existing.tipo !== 'vaciado' && Number(existing.monto) > 0 ? { monto: existing.monto, estado_pago: existing.estado_pago === 'pagado' ? 'pagado' : 'pendiente' } : {}
+    defaults: existing && !esTrabajo(existing.tipo) && Number(existing.monto) > 0 ? { monto: existing.monto, estado_pago: existing.estado_pago === 'pagado' ? 'pagado' : 'pendiente' } : {}
   });
   const paintTipo = () => {
-    const vaciado = form.tipo.value === 'vaciado';
+    const vaciado = esTrabajo(form.tipo.value);
     root.querySelector('#cobro-visita').hidden = vaciado;
     const aviso = root.querySelector('#monto-aviso');
     if (aviso) aviso.hidden = !vaciado;
@@ -228,9 +228,9 @@ export default async function visitaForm(root, ctx) {
     if (nums.ph !== '' && !errors.ph && (nums.ph < 0 || nums.ph > 14)) errors.ph = 'El pH va de 0 a 14.';
     for (const k of ['cloro', 'alcalinidad', 'estabilizante', 'monto']) if (nums[k] !== '' && !errors[k] && nums[k] < 0) errors[k] = 'No puede ser negativo.';
     const badProd = productos.find((p) => !p.producto_id || p.cantidad === '' || Number.isNaN(p.cantidad) || p.cantidad <= 0);
-    const vaciado = d.tipo === 'vaciado';
+    const vaciado = esTrabajo(d.tipo);
     const montoTrabajo = vaciado ? readMontoTrabajo(d, errors) : '';
-    if (vaciado) delete errors.monto; // el monto por visita no se usa en un vaciado
+    if (vaciado) delete errors.monto; // el monto por visita no se usa en un trabajo
     if (badProd) { toast('Revisá los productos: elegí el producto y una cantidad mayor a 0.'); return; }
     if (Object.keys(errors).length) {
       showErrors(form, errors);
@@ -244,7 +244,7 @@ export default async function visitaForm(root, ctx) {
       const nuevo = isNewClientRef(d.cliente_id);
       const clienteId = await ensureCliente(d.cliente_id, 'un registro de visita');
       const t = vaciado ? await guardarTrabajo(d.trabajo_id, {
-        cliente_id: clienteId, pileta_id: d.pileta_id, fecha: d.fecha, monto: montoTrabajo,
+        tipo: d.tipo, cliente_id: clienteId, pileta_id: d.pileta_id, fecha: d.fecha, monto: montoTrabajo,
         estado_pago: d.t_pago, estado: d.t_terminado ? 'terminado' : 'en_curso'
       }) : null;
       const rec = await save('visitas', {
@@ -263,7 +263,8 @@ export default async function visitaForm(root, ctx) {
       }
       const quitados = t ? await cerrarTurnos(t.id) : 0;
       persistDraft.cancel(); await clearDraft(draftKey);
-      toast((existing ? 'Visita actualizada' : `Visita guardada${rec.monto ? ` · ${money(rec.monto)}` : ''}`) + (quitados ? `. Se quitaron ${quitados} día(s) de la agenda` : '') + (nuevo ? '. El cliente quedó como borrador en Clientes.' : ''), { duration: nuevo || quitados ? 5000 : 3200 });
+      const numero = t ? etiquetaVisita(t.id, { kind: 'visita', id: rec.id }) : '';
+      toast((existing ? 'Visita actualizada' : `Visita guardada${rec.monto ? ` · ${money(rec.monto)}` : ''}${numero ? ` · ${numero}` : ''}`) + (quitados ? `. Se quitaron ${quitados} turno(s) de la agenda` : '') + (nuevo ? '. El cliente quedó como borrador en Clientes.' : ''), { duration: nuevo || quitados ? 5000 : 3200 });
       navigate(`#/visitas/${rec.id}`, { replace: true });
     } catch (err) {
       btn.classList.remove('is-loading');

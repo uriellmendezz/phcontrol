@@ -1,6 +1,7 @@
 /**
- * Esquema del lado cliente. Debe coincidir con SCHEMA de apps-script/Code.gs.
- * `sheet` = nombre de la pestaña. Tipos: s (texto), n (número), j (JSON), d (fecha AAAA-MM-DD), t (hora HH:MM).
+ * Esquema del lado cliente. Debe coincidir con las tablas de supabase/schema.sql
+ * (cada entidad es una tabla con su mismo nombre). `sheet` es solo la etiqueta que se muestra y
+ * el nombre de las hojas del backup CSV. Tipos: s (texto), n (número), j (JSON), d (fecha AAAA-MM-DD), t (hora HH:MM).
  */
 export const ENTITIES = {
   clientes: {
@@ -21,7 +22,7 @@ export const ENTITIES = {
   },
   trabajos: {
     sheet: 'Trabajos',
-    fields: { cliente_id: 's', pileta_id: 's', fecha: 'd', fecha_fin: 'd', monto: 'n', estado: 's', estado_pago: 's', fecha_pago: 'd' }
+    fields: { cliente_id: 's', pileta_id: 's', tipo: 's', fecha: 'd', fecha_fin: 'd', monto: 'n', estado: 's', estado_pago: 's', fecha_pago: 'd' }
   },
   stock: {
     sheet: 'Stock',
@@ -44,7 +45,7 @@ export const ENTITIES = {
 export const META_FIELDS = ['id', 'creado_en', 'actualizado_en', 'servidor_en', 'eliminado'];
 export const SHEET_TO_ENTITY = Object.fromEntries(Object.entries(ENTITIES).map(([k, v]) => [v.sheet, k]));
 
-/** Normaliza un registro (por ejemplo, el que viene de la hoja, donde todo es texto). */
+/** Normaliza un registro (por ejemplo, el que viene del servidor o de una hoja vieja, donde todo es texto). */
 export function normalize(entity, rec) {
   const def = ENTITIES[entity];
   const out = { ...rec };
@@ -68,7 +69,32 @@ export function normalize(entity, rec) {
   return out;
 }
 
-/** Prepara un registro para enviar a la hoja. */
+/** Fila de Supabase → registro de la app (los vacíos vuelven a ser '' y servidor_en queda en ISO). */
+export function fromRow(entity, row) {
+  const out = normalize(entity, row);
+  out.servidor_en = row.servidor_en ? new Date(row.servidor_en).toISOString() : '';
+  return out;
+}
+
+/** Registro de la app → fila de Supabase ('' pasa a null en número, fecha y hora; servidor_en lo pone la base). */
+export function toRow(entity, rec) {
+  const def = ENTITIES[entity];
+  const out = {
+    id: rec.id,
+    creado_en: rec.creado_en || '',
+    actualizado_en: rec.actualizado_en || '',
+    eliminado: !!rec.eliminado
+  };
+  for (const [f, t] of Object.entries(def.fields)) {
+    const v = rec[f];
+    const vacio = v === undefined || v === null || v === '';
+    if (t === 's') out[f] = vacio ? '' : String(v);
+    else out[f] = vacio ? null : v;
+  }
+  return out;
+}
+
+/** Prepara un registro para exportarlo (CSV de backup). */
 export function serialize(entity, rec) {
   const def = ENTITIES[entity];
   const out = {};

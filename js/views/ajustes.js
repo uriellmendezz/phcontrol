@@ -2,7 +2,7 @@ import { html, mount, on, formData, showErrors } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { pageHead } from '../ui/components.js';
 import { settings, saveSettings, DEFAULTS } from '../data/settings.js';
-import { getConnection, saveConnection, call, isConfigured, logout } from '../data/api.js';
+import { getConnection, isConfigured, logout } from '../data/api.js';
 import { getStatus, syncNow, fullResync, getQueue, discardFailed, refreshPending } from '../data/sync.js';
 import { bus, getRaw } from '../data/store.js';
 import { ENTITIES } from '../data/schema.js';
@@ -35,24 +35,11 @@ export default async function ajustes(root, ctx) {
     <section class="card stack" aria-labelledby="h-con">
       <h2 class="section-title" id="h-con">Cuenta y sincronización</h2>
       <div class="row-between">
-        <div><p class="strong">${conn.usuario ? `Conectado como ${conn.usuario}` : conn.token ? 'Conectado con token (modo avanzado)' : 'Sin sesión'}</p>
-          <p class="small muted">Tus datos se guardan en tu Google Sheets privada.</p></div>
-        ${conn.token ? html`<button class="btn btn-sm btn-danger" type="button" data-action="logout">Cerrar sesión</button>` : ''}
+        <div><p class="strong">${conn.usuario ? `Conectado como ${conn.usuario}` : 'Sin sesión'}</p>
+          <p class="small muted">Tus datos se guardan en tu base de datos de Supabase y se sincronizan entre tus dispositivos.</p></div>
+        ${conn.usuario ? html`<button class="btn btn-sm btn-danger" type="button" data-action="logout">Cerrar sesión</button>` : ''}
       </div>
       <div id="sync-box"></div>
-      <details class="details"><summary>Conexión avanzada (URL y token)</summary>
-      <p class="small muted" style="margin-top:8px">Solo si necesitás conectar sin usuario, con el token maestro de secreto.gs. Queda guardado solo en este dispositivo.</p>
-      <form class="form" id="con-form" novalidate style="margin-top:12px">
-        <div class="field"><label for="url">URL del Web App</label><input class="input" id="url" name="url" type="url" inputmode="url" placeholder="https://script.google.com/macros/s/…/exec" value="${conn.url}" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
-        <div class="field"><label for="token">Token secreto</label>
-          <div class="input-group"><input class="input" id="token" name="token" type="password" value="${conn.token}" autocomplete="off" autocapitalize="off" spellcheck="false">
-          <button class="btn btn-soft" type="button" data-action="toggle-token" aria-label="Mostrar u ocultar token">Ver</button></div></div>
-        <div class="btn-row">
-          <button class="btn btn-ghost" type="button" data-action="test">${icon('refresh')}Probar</button>
-          <button class="btn" type="submit">${icon('check')}Guardar conexión</button>
-        </div>
-      </form>
-      </details>
     </section>
 
     <form id="cfg-form" class="stack-lg" style="margin-top:20px" novalidate>
@@ -116,7 +103,7 @@ export default async function ajustes(root, ctx) {
     <section class="card stack" style="margin-top:20px" aria-labelledby="h-loc">
       <h2 class="section-title" id="h-loc">Datos en este teléfono</h2>
       <p class="small muted" id="storage-info">Calculando…</p>
-      <p class="small muted">iOS puede borrar los datos de una app web que no se usa por semanas. Lo que ya se sincronizó está a salvo en tu Google Sheets.</p>
+      <p class="small muted">iOS puede borrar los datos de una app web que no se usa por semanas. Lo que ya se sincronizó está a salvo en Supabase.</p>
       <button class="btn btn-danger" type="button" data-action="wipe">${icon('trash')}Borrar datos locales</button>
     </section>
     <p class="xsmall muted" style="text-align:center;margin-top:24px">Pulcro Piletas · hecho para trabajar con poca señal</p>`);
@@ -135,7 +122,7 @@ export default async function ajustes(root, ctx) {
           const r = getRaw(q.entity, q.id);
           return html`<li>${ENTITIES[q.entity]?.sheet}: ${r?.nombre || r?.producto || r?.fecha || q.id}${r?.eliminado ? ' (borrado)' : ''} · ${fdatetime(q.t)}</li>`;
         })}</ul></details>` : ''}
-        ${st.failed?.length ? html`<div class="alert danger">${icon('alert')}<div class="grow"><p class="alert-title">Registros rechazados por la hoja</p>
+        ${st.failed?.length ? html`<div class="alert danger">${icon('alert')}<div class="grow"><p class="alert-title">Registros rechazados por la base de datos</p>
           <ul style="margin:4px 0;padding-left:18px">${st.failed.slice(0, 10).map((f) => html`<li>${ENTITIES[f.entity]?.sheet}: ${f.error}</li>`)}</ul>
           <button class="btn btn-sm btn-danger" type="button" data-action="discard-failed">Descartar rechazados</button></div></div>` : ''}
         <div class="btn-row">
@@ -167,48 +154,12 @@ export default async function ajustes(root, ctx) {
     root.querySelectorAll('[data-tema]').forEach((x) => { x.setAttribute('aria-pressed', String(x === b)); x.setAttribute('aria-checked', String(x === b)); });
   });
 
-  // Conexión
-  const conForm = root.querySelector('#con-form');
-  const readConn = () => {
-    const d = formData(conForm);
-    const errors = {};
-    if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(d.url)) errors.url = 'Tiene que ser la URL que termina en /exec.';
-    if (d.token.length < 16) errors.token = 'Usá un token largo (16 caracteres o más).';
-    return { d, errors };
-  };
-  on(root, 'click', '[data-action="toggle-token"]', (e, b) => {
-    const t = conForm.token;
-    t.type = t.type === 'password' ? 'text' : 'password';
-    b.textContent = t.type === 'password' ? 'Ver' : 'Ocultar';
-  });
-  on(root, 'click', '[data-action="test"]', async (e, b) => {
-    const { d, errors } = readConn();
-    if (Object.keys(errors).length) { showErrors(conForm, errors); return; }
-    b.classList.add('is-loading');
-    try {
-      await call('ping', {}, { connection: d, timeout: 20000 });
-      toast('Conexión correcta ✓');
-    } catch (err) { toast(err.message, { duration: 6000 }); }
-    finally { b.classList.remove('is-loading'); }
-  });
-  conForm.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const { d, errors } = readConn();
-    if (Object.keys(errors).length) { showErrors(conForm, errors); return; }
-    showErrors(conForm, {});
-    await saveConnection({ ...d, usuario: '' });
-    toast('Conexión guardada. Sincronizando…');
-    await refreshPending();
-    try {
-      await call('setup', {}, { timeout: 30000 });
-    } catch { /* se informa en el estado */ }
-    syncNow();
-  });
+  // Cuenta
   on(root, 'click', '[data-action="logout"]', async () => {
     const pending = await idb.count('cola');
     const ok = await confirmDialog({
       title: 'Cerrar sesión',
-      message: pending ? `Tenés ${pending} cambio(s) sin subir: se quedan en este teléfono y se suben cuando vuelvas a ingresar.` : 'Vas a tener que ingresar de nuevo con tu usuario y contraseña. Los datos de este teléfono no se borran.',
+      message: pending ? `Tenés ${pending} cambio(s) sin subir: se quedan en este teléfono y se suben cuando vuelvas a ingresar.` : 'Vas a tener que ingresar de nuevo con tu email y contraseña. Los datos de este teléfono no se borran.',
       confirm: 'Cerrar sesión', danger: true
     });
     if (!ok) return;
@@ -217,7 +168,7 @@ export default async function ajustes(root, ctx) {
   });
   on(root, 'click', '[data-action="sync"]', () => syncNow());
   on(root, 'click', '[data-action="full"]', async () => {
-    if (!(await confirmDialog({ title: 'Sincronizar todo de nuevo', message: 'Compara este dispositivo con la hoja: baja todo y vuelve a subir lo que allá falte.', confirm: 'Sincronizar' }))) return;
+    if (!(await confirmDialog({ title: 'Sincronizar todo de nuevo', message: 'Compara este dispositivo con el servidor: baja todo y vuelve a subir lo que allá falte.', confirm: 'Sincronizar' }))) return;
     await fullResync();
     toast('Sincronización completa');
   });
@@ -294,11 +245,9 @@ export default async function ajustes(root, ctx) {
   on(root, 'click', '[data-action="wipe"]', async () => {
     const pending = await idb.count('cola');
     if (pending) { toast(`Hay ${pending} cambio(s) sin subir. Sincronizá antes de borrar.`, { duration: 5000 }); return; }
-    if (!(await confirmDialog({ title: 'Borrar datos locales', message: 'Se borran los datos y fotos guardados en este teléfono. Lo sincronizado sigue en Google Sheets y se vuelve a bajar. La conexión se conserva.', confirm: 'Borrar', danger: true }))) return;
+    if (!(await confirmDialog({ title: 'Borrar datos locales', message: 'Se borran los datos y fotos guardados en este teléfono. Lo sincronizado sigue en Supabase y se vuelve a bajar. La sesión se conserva.', confirm: 'Borrar', danger: true }))) return;
     for (const s of [...Object.keys(ENTITIES), 'fotos']) await idb.clear(s);
-    const keep = await idb.kvGet('conexion');
     await idb.clear('kv');
-    if (keep) await idb.kvSet('conexion', keep);
     location.reload();
   });
 

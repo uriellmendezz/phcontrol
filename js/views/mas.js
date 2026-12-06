@@ -14,7 +14,7 @@ export default async function mas(root) {
     { href: '#/calculadora', ic: 'calc', title: 'Calculadora de químicos', sub: 'Corrección, agua verde, puesta a punto' },
     { href: '#/stock', ic: 'box', title: 'Stock y ventas', sub: bajos ? `${bajos} producto(s) con stock bajo` : 'Inventario, compras y ventas', badge: bajos ? 'warn' : '' },
     { href: '#/teorico', ic: 'book', title: 'Teórico', sub: 'Problemas, química y rutinas (offline)' },
-    { href: '#/ajustes', ic: 'settings', title: 'Ajustes', sub: st.state === 'sin_configurar' ? 'Conectá Google Sheets' : 'Conexión, backup, rangos', badge: st.state === 'sin_configurar' || st.state === 'error' ? 'danger' : '' }
+    { href: '#/ajustes', ic: 'settings', title: 'Ajustes', sub: st.state === 'sin_configurar' ? 'Iniciá sesión' : 'Cuenta, backup, rangos', badge: st.state === 'sin_configurar' || st.state === 'error' ? 'danger' : '' }
   ];
   mount(root, html`
     ${pageHead('Más')}

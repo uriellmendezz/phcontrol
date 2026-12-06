@@ -50,10 +50,13 @@ export async function createSeries(data, hasta) {
   return saveMany('agenda', fechas.map((fecha) => ({ ...data, fecha, serie_id, estado: 'pendiente' })));
 }
 
-/** Varios días seguidos de un mismo vaciado. Comparten `serie_id` para poder cambiarlos juntos. */
-export async function createDias(data, dias) {
+/**
+ * Varias visitas de un mismo trabajo (vaciado, agua verde), una cada `cada` días (1 = días seguidos).
+ * Comparten `serie_id` para poder cambiarlas juntas.
+ */
+export async function createDias(data, dias, cada = 1) {
   const serie_id = dias > 1 ? uid('ser_') : '';
-  return saveMany('agenda', Array.from({ length: dias }, (_, i) => ({ ...data, fecha: addDays(data.fecha, i), serie_id, recurrencia: 'unica', estado: 'pendiente' })));
+  return saveMany('agenda', Array.from({ length: dias }, (_, i) => ({ ...data, fecha: addDays(data.fecha, i * cada), serie_id, recurrencia: 'unica', estado: 'pendiente' })));
 }
 
 /** Aplica cambios a esta ocurrencia o a esta y las siguientes de la serie. */

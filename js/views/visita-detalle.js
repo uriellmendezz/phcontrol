@@ -11,7 +11,7 @@ import { longDate, fullName, money, num, waNumber, capFirst } from '../util/form
 import { PARAMS, fmtQty } from '../domain/chem.js';
 import { applyStock } from './visita-form.js';
 import { shareVisit } from '../ui/share-card.js';
-import { tipoInfo, estadoTrabajo, resumenTrabajo } from '../domain/trabajos.js';
+import { tipoInfo, estadoTrabajo, resumenTrabajo, esTrabajo, etiquetaVisita } from '../domain/trabajos.js';
 
 const PAGO = { pagado: ['Pagado', 'ok'], pendiente: ['Pendiente de cobro', 'danger'], sin_cargo: ['Sin cargo / abono', ''] };
 
@@ -24,8 +24,9 @@ export default async function visitaDetalle(root, ctx) {
     const rangos = settings().rangos;
     const productos = Array.isArray(v.productos) ? v.productos : [];
     const [pl, pc] = PAGO[v.estado_pago] || ['—', ''];
-    const vaciado = v.tipo === 'vaciado';
+    const vaciado = esTrabajo(v.tipo);
     const trabajo = vaciado && v.trabajo_id ? get('trabajos', v.trabajo_id) : null;
+    const numeroVisita = trabajo ? etiquetaVisita(trabajo.id, { kind: 'visita', id: v.id }) : '';
     const resumen = `Hola ${c?.nombre || ''}! Resumen de la visita de ${tipoInfo(v.tipo).reporte} del ${longDate(v.fecha)}:` +
       (v.ph !== '' ? `\n• pH: ${num(v.ph)}` : '') + (v.cloro !== '' ? `\n• Cloro libre: ${num(v.cloro)} ppm` : '') +
       (productos.length ? `\n• Productos: ${productos.map((x) => `${x.nombre} ${fmtQty(Number(x.cantidad), x.unidad)}`).join(', ')}` : '') +
@@ -37,7 +38,7 @@ export default async function visitaDetalle(root, ctx) {
         <p class="page-sub" style="margin:0 0 4px">${capFirst(longDate(v.fecha))}${v.hora ? ` · ${v.hora} h` : ''}</p>
         <h1 class="page-title"><a href="#/clientes/${v.cliente_id}" style="color:inherit;text-decoration:none">${fullName(c)}</a></h1>
         <p class="page-sub">${p ? `${p.nombre || 'Pileta'}${p.m3 !== '' ? ` · ${num(p.m3)} m³` : ''}` : ''}</p>
-        <p style="margin-top:6px"><span class="badge ${vaciado ? 'warn' : 'info'}">${tipoInfo(v.tipo).label}</span></p>
+        <p style="margin-top:6px"><span class="badge ${vaciado ? 'warn' : 'info'}">${tipoInfo(v.tipo).label}</span>${numeroVisita ? html` <span class="badge">${numeroVisita}</span>` : ''}</p>
       </div></div>
 
       <div class="btn-row">
@@ -65,7 +66,7 @@ export default async function visitaDetalle(root, ctx) {
       <section class="section"><h2 class="section-title" style="margin-bottom:12px">Cobro</h2>
         ${vaciado ? (trabajo
           ? html`<a class="card tap row-between" href="#/trabajos/${trabajo.id}"><div><p class="strong">${resumenTrabajo(trabajo)}</p><span class="badge ${estadoTrabajo(trabajo).badge}">${estadoTrabajo(trabajo).label}</span></div>${icon('chevron', 'li-chevron')}</a>`
-          : html`<p class="muted small">Esta visita de vaciado no está vinculada a un trabajo. Editala para elegir uno.</p>`)
+          : html`<p class="muted small">Esta visita no está vinculada a un trabajo. Editala para elegir uno.</p>`)
         : html`<div class="card row-between">
           <div><p class="stat-value" style="font-size:var(--fs-xl)">${v.monto !== '' ? money(v.monto) : '—'}</p><span class="badge ${pc}">${pl}</span></div>
           ${v.estado_pago === 'pendiente' ? html`<button class="btn btn-sm btn-accent" type="button" data-action="paid">${icon('check')}Marcar cobrado</button>` : ''}

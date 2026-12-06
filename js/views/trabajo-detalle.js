@@ -1,4 +1,4 @@
-/** Ficha de un vaciado: precio, cobro, estado y los días que lleva. */
+/** Ficha de un trabajo (vaciado, agua verde): precio, cobro, estado y las visitas que lleva. */
 import { html, mount, on, formData, showErrors } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { errorState, quickActions } from '../ui/components.js';
@@ -8,7 +8,7 @@ import { toast } from '../ui/toast.js';
 import { navigate } from '../router.js';
 import { fullName, money, fdate, parseNum, today, num } from '../util/format.js';
 import { ESTADOS } from '../domain/agenda.js';
-import { estadoTrabajo, diasDeTrabajo, guardarTrabajo, cerrarTurnos, eliminarTrabajo } from '../domain/trabajos.js';
+import { estadoTrabajo, diasDeTrabajo, guardarTrabajo, cerrarTurnos, eliminarTrabajo, tipoDeTrabajo, tipoInfo, parteDe } from '../domain/trabajos.js';
 
 export default async function trabajoDetalle(root, ctx) {
   const id = ctx.params.id;
@@ -22,10 +22,12 @@ export default async function trabajoDetalle(root, ctx) {
     const dias = diasDeTrabajo(id);
     const terminado = t.estado === 'terminado';
     const pagado = t.estado_pago === 'pagado';
+    const tipo = tipoDeTrabajo(t);
+    const parte = parteDe(tipo); // "Día" o "Visita"
 
     mount(root, html`
       <div class="page-head"><div class="grow">
-        <p class="page-sub" style="margin:0 0 4px">Vaciado · desde el ${fdate(t.fecha)}${terminado ? ` hasta el ${fdate(t.fecha_fin)}` : ''}</p>
+        <p class="page-sub" style="margin:0 0 4px">${tipoInfo(tipo).label} · desde el ${fdate(t.fecha)}${terminado ? ` hasta el ${fdate(t.fecha_fin)}` : ''}</p>
         <h1 class="page-title">${c ? html`<a href="#/clientes/${t.cliente_id}" style="color:inherit;text-decoration:none">${fullName(c)}</a>` : fullName(c)}</h1>
         <p class="page-sub">${p ? `${p.nombre || 'Pileta'}${p.m3 !== '' ? ` · ${num(p.m3)} m³` : ''}` : ''}</p>
       </div></div>
@@ -50,16 +52,16 @@ export default async function trabajoDetalle(root, ctx) {
       </div>
 
       <section class="section">
-        <div class="section-head"><h2 class="section-title">Días de trabajo</h2></div>
+        <div class="section-head"><h2 class="section-title">${parte === 'Día' ? 'Días de trabajo' : 'Visitas del trabajo'}</h2>${dias.length ? html`<span class="small muted">${dias.length} en total</span>` : ''}</div>
         ${dias.length ? html`<div class="list">${dias.map((d, i) => {
           const estado = d.kind === 'visita' ? { label: 'Registrada', badge: 'ok' } : ESTADOS[d.estado] || ESTADOS.pendiente;
           return html`<a class="list-item" href="${d.kind === 'visita' ? `#/visitas/${d.id}` : `#/agenda/${d.id}`}">
-            <div class="li-main"><div class="li-title">Día ${i + 1} · ${fdate(d.fecha)}</div><div class="li-sub">${d.hora ? `${d.hora} h` : ''}</div></div>
+            <div class="li-main"><div class="li-title">${parte} ${i + 1} de ${dias.length} · ${fdate(d.fecha)}</div><div class="li-sub">${d.hora ? `${d.hora} h` : ''}</div></div>
             <span class="badge ${estado.badge}">${estado.label}</span>${icon('chevron', 'li-chevron')}</a>`;
-        })}</div>` : html`<p class="muted small">Todavía no hay días agendados ni registrados.</p>`}
+        })}</div>` : html`<p class="muted small">Todavía no hay visitas agendadas ni registradas.</p>`}
         ${terminado ? '' : html`<div class="btn-row" style="margin-top:12px">
-          <a class="btn" href="#/visitas/nueva?trabajo=${t.id}">${icon('plus')}Registrar día</a>
-          <a class="btn btn-ghost" href="#/agenda/nueva?trabajo=${t.id}">${icon('calendar')}Agendar día</a>
+          <a class="btn" href="#/visitas/nueva?trabajo=${t.id}">${icon('plus')}Registrar ${parte.toLowerCase()}</a>
+          <a class="btn btn-ghost" href="#/agenda/nueva?trabajo=${t.id}">${icon('calendar')}Agendar ${parte.toLowerCase()}</a>
         </div>`}
       </section>
 
@@ -85,18 +87,18 @@ export default async function trabajoDetalle(root, ctx) {
     const t = get('trabajos', id);
     if (t.estado === 'terminado') {
       await guardarTrabajo(id, { fecha: t.fecha, estado: 'en_curso' });
-      toast('Vaciado reabierto');
+      toast('Trabajo reabierto');
       return;
     }
     const ok = await confirmDialog({
-      title: 'Terminar vaciado',
-      message: `Los días agendados hasta hoy quedan como hechos y los posteriores se quitan de la agenda.${t.estado_pago === 'pagado' ? '' : ' El precio pasa a "pendiente de cobro".'}`,
+      title: 'Terminar trabajo',
+      message: `Las visitas agendadas hasta hoy quedan como hechas y las posteriores se quitan de la agenda.${t.estado_pago === 'pagado' ? '' : ' El precio pasa a "pendiente de cobro".'}`,
       confirm: 'Terminar'
     });
     if (!ok) return;
     await guardarTrabajo(id, { fecha: t.fecha, estado: 'terminado', fecha_fin: today() });
     const quitados = await cerrarTurnos(id);
-    toast(`Vaciado terminado${quitados ? ` · ${quitados} día(s) quitados de la agenda` : ''}`);
+    toast(`Trabajo terminado${quitados ? ` · ${quitados} visita(s) quitadas de la agenda` : ''}`);
   });
 
   root.addEventListener('submit', async (e) => {
@@ -112,7 +114,7 @@ export default async function trabajoDetalle(root, ctx) {
   on(root, 'click', '[data-action="delete"]', async () => {
     const ok = await confirmDialog({
       title: 'Eliminar trabajo',
-      message: 'Se borran el precio y el cobro de este vaciado y los días que falten hacer. Las visitas ya registradas se conservan.',
+      message: 'Se borran el precio y el cobro de este trabajo y las visitas que falten hacer. Las visitas ya registradas se conservan.',
       confirm: 'Eliminar', danger: true
     });
     if (!ok) return;

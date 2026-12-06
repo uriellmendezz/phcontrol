@@ -1,11 +1,30 @@
 import { html, mount, on } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { pageHead, emptyState } from '../ui/components.js';
-import { all, get, save, saveMany, byDateDesc } from '../data/store.js';
+import { all, get, save, saveMany, remove, byDateDesc } from '../data/store.js';
 import { sheet, confirmDialog } from '../ui/modal.js';
 import { toast } from '../ui/toast.js';
 import { fullName, money, fdate, today, parseNum, num } from '../util/format.js';
 import { TIPOS, TIPOS_SUGERIDOS, missingFields, fmtQty } from '../domain/chem.js';
+
+const clave = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
+
+/** Productos con el mismo nombre: [[el que se queda, ...los repetidos]]. Se queda el más completo y más usado. */
+function gruposDuplicados() {
+  const usos = {};
+  const usar = (id) => { if (id) usos[id] = (usos[id] || 0) + 1; };
+  all('ventas').forEach((v) => usar(v.producto_id));
+  all('compras').forEach((c) => usar(c.producto_id));
+  all('visitas').forEach((v) => (Array.isArray(v.productos) ? v.productos : []).forEach((x) => usar(x.producto_id)));
+  const datos = (p) => ['umbral', 'costo', 'precio', 'conc_valor', 'dosis_cant', 'dosis_m3', 'dosis_efecto', 'dosis_choque', 'notas'].filter((f) => p[f] !== '' && p[f] != null).length + (Number(p.cantidad) > 0 ? 1 : 0);
+  const porNombre = new Map();
+  for (const p of all('stock')) {
+    const k = clave(p.producto);
+    if (k) porNombre.set(k, [...(porNombre.get(k) || []), p]);
+  }
+  return [...porNombre.values()].filter((g) => g.length > 1).map((g) => g.sort((a, b) =>
+    (usos[b.id] || 0) - (usos[a.id] || 0) || datos(b) - datos(a) || String(b.actualizado_en).localeCompare(String(a.actualizado_en))));
+}
 
 export default async function stockView(root, ctx) {
   let tab = ctx.query.tab || 'inventario';
@@ -20,7 +39,12 @@ export default async function stockView(root, ctx) {
         <div class="btn-row"><button class="btn" type="button" data-action="seed">${icon('plus')}Cargar productos sugeridos</button><a class="btn btn-ghost" href="#/stock/nuevo">Nuevo producto</a></div>`;
     }
     const total = all('stock').reduce((s, p) => s + (Number(p.cantidad) || 0) * (Number(p.costo) || 0), 0);
+    const dups = gruposDuplicados();
+    const repetidos = dups.reduce((n, g) => n + g.length - 1, 0);
     return html`
+      <div class="row-between" style="margin-bottom:12px"><span class="small muted">${all('stock').length} productos</span><a class="btn btn-sm" href="#/stock/nuevo">${icon('plus')}Producto</a></div>
+      ${repetidos ? html`<div class="alert warn" style="margin-bottom:12px">${icon('info')}<div class="grow"><p class="alert-title">Hay ${repetidos} producto(s) repetido(s)</p><p class="small">Mismo nombre cargado más de una vez.</p>
+        <button class="btn btn-sm" type="button" data-action="dedupe" style="margin-top:8px">Quitar repetidos</button></div></div>` : ''}
       <div class="row-between" style="margin-bottom:12px">
         <div class="chips">${[['', 'Todos'], ['bajo', 'Stock bajo']].map(([k, l]) => html`<button type="button" class="chip" data-f="${k}" aria-pressed="${k === filtro}">${l}</button>`)}</div>
         <span class="small muted">Valor al costo: ${money(total)}</span>
@@ -37,7 +61,7 @@ export default async function stockView(root, ctx) {
           <button class="btn btn-sm btn-soft" type="button" data-restock="${p.id}" aria-label="Reponer ${p.producto}">${icon('plus')}Reponer</button>
         </div>`;
       })}</div>` : html`<p class="muted small">No hay productos con stock bajo.</p>`}
-      <a class="btn btn-ghost btn-block" style="margin-top:12px" href="#/stock/nuevo">${icon('plus')}Nuevo producto</a>`;
+      <a class="btn btn-ghost btn-block" style="margin-top:12px" href="#/stock/nuevo">${icon('plus')}Agregar producto</a>`;
   }
 
   function compras() {
@@ -113,8 +137,29 @@ export default async function stockView(root, ctx) {
   on(root, 'click', '[data-action="seed"]', async () => {
     const ok = await confirmDialog({ title: 'Cargar productos sugeridos', message: 'Se crean los productos que usás habitualmente con cantidad 0 y sin concentraciones ni dosis: completalos desde cada etiqueta.', confirm: 'Cargar' });
     if (!ok) return;
-    await saveMany('stock', TIPOS_SUGERIDOS.map((t) => ({ producto: TIPOS[t].sugerido, tipo: t, unidad: TIPOS[t].unidad, cantidad: 0, modo: TIPOS[t].modo, parametro: TIPOS[t].parametro, sentido: TIPOS[t].sentido, conc_unidad: TIPOS[t].conc_unidad || '' })));
-    toast('Productos cargados. Completá concentraciones y dosis.');
+    // Id fijo por producto sugerido: si se carga en dos dispositivos a la vez, se unifica en vez de duplicarse.
+    const hay = new Set(all('stock').map((p) => clave(p.producto)));
+    const nuevos = TIPOS_SUGERIDOS.filter((t) => !hay.has(clave(TIPOS[t].sugerido)) && !get('stock', `stk_sug_${t}`));
+    await saveMany('stock', nuevos.map((t) => ({ id: `stk_sug_${t}`, producto: TIPOS[t].sugerido, tipo: t, unidad: TIPOS[t].unidad, cantidad: 0, modo: TIPOS[t].modo, parametro: TIPOS[t].parametro, sentido: TIPOS[t].sentido, conc_unidad: TIPOS[t].conc_unidad || '' })));
+    toast(nuevos.length ? 'Productos cargados. Completá concentraciones y dosis.' : 'Ya tenés todos los productos sugeridos.');
+  });
+  on(root, 'click', '[data-action="dedupe"]', async () => {
+    const grupos = gruposDuplicados();
+    if (!grupos.length) return;
+    const lista = grupos.map(([quedan, ...sobran]) => `• ${quedan.producto}: se queda el más completo${sobran.some((x) => Number(x.cantidad) > 0) ? ' (ojo: un repetido tiene cantidad cargada)' : ''}`).join(' ');
+    const ok = await confirmDialog({ title: 'Quitar productos repetidos', message: `Por cada nombre repetido se queda uno (el más usado y completo) y se eliminan los demás. Las ventas, reposiciones y visitas se pasan al que queda. ${lista}`, confirm: 'Quitar repetidos', danger: true });
+    if (!ok) return;
+    const reemplazo = new Map(); // id eliminado → id que queda
+    for (const [quedan, ...sobran] of grupos) sobran.forEach((x) => reemplazo.set(x.id, quedan.id));
+    for (const v of all('ventas')) if (reemplazo.has(v.producto_id)) await save('ventas', { ...v, producto_id: reemplazo.get(v.producto_id) });
+    for (const c of all('compras')) if (reemplazo.has(c.producto_id)) await save('compras', { ...c, producto_id: reemplazo.get(c.producto_id) });
+    for (const v of all('visitas')) {
+      if (Array.isArray(v.productos) && v.productos.some((x) => reemplazo.has(x.producto_id))) {
+        await save('visitas', { ...v, productos: v.productos.map((x) => (reemplazo.has(x.producto_id) ? { ...x, producto_id: reemplazo.get(x.producto_id) } : x)) });
+      }
+    }
+    for (const id of reemplazo.keys()) await remove('stock', id);
+    toast(`${reemplazo.size} producto(s) repetido(s) eliminados`);
   });
   on(root, 'click', '[data-action="share-list"]', async () => {
     const text = 'Lista de compras Pulcro Piletas:\n' + all('stock').filter(isLow).map((p) => `• ${p.producto}: ${fmtQty(Math.max(0, (Number(p.umbral) || 0) * 2 - (Number(p.cantidad) || 0)), p.unidad)}`).join('\n');
