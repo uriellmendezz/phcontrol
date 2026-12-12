@@ -127,11 +127,11 @@ export const visitasDe = (clienteId) => all('visitas').filter((v) => v.cliente_i
 export function byDateDesc(a, b) { return `${b.fecha} ${b.hora || ''}`.localeCompare(`${a.fecha} ${a.hora || ''}`); }
 export function byDateAsc(a, b) { return `${a.fecha} ${a.hora || ''}`.localeCompare(`${b.fecha} ${b.hora || ''}`); }
 
-/** Saldo pendiente de un cliente: visitas, ventas y vaciados terminados impagos. */
+/** Saldo pendiente de un cliente: visitas, ventas y trabajos (vaciado, agua verde) impagos, terminados o en curso. */
 export function saldoCliente(clienteId) {
   const v = all('visitas').filter((x) => x.cliente_id === clienteId && x.estado_pago === 'pendiente').reduce((s, x) => s + (Number(x.monto) || 0), 0);
   const ve = all('ventas').filter((x) => x.cliente_id === clienteId && x.estado_pago === 'pendiente').reduce((s, x) => s + (Number(x.monto) || 0), 0);
-  const t = all('trabajos').filter((x) => x.cliente_id === clienteId && x.estado === 'terminado' && x.estado_pago !== 'pagado').reduce((s, x) => s + (Number(x.monto) || 0), 0);
+  const t = all('trabajos').filter((x) => x.cliente_id === clienteId && x.estado_pago !== 'pagado').reduce((s, x) => s + (Number(x.monto) || 0), 0);
   return v + ve + t;
 }
 

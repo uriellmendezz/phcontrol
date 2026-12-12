@@ -32,11 +32,13 @@ export const parteDe = (tipo) => tipoInfo(tipo).parte || 'Visita';
 export const trabajosDe = (clienteId) => all('trabajos').filter((t) => t.cliente_id === clienteId).sort(byDateDesc);
 
 /** Se debe cuando el trabajo ya terminó y todavía no lo pagaron. */
-export const porCobrar = (t) => t.estado === 'terminado' && t.estado_pago !== 'pagado' && Number(t.monto) > 0;
+/** Deuda: todo trabajo con precio que no se cobró, terminado o todavía en curso (ver también saldoCliente). */
+export const porCobrar = (t) => t.estado_pago !== 'pagado' && Number(t.monto) > 0;
 
 export function estadoTrabajo(t) {
   if (t.estado_pago === 'pagado') return { label: t.estado === 'terminado' ? 'Cobrado' : 'En curso · cobrado', badge: 'ok' };
   if (t.estado === 'terminado') return { label: 'Por cobrar', badge: 'danger' };
+  if (Number(t.monto) > 0) return { label: 'En curso · por cobrar', badge: 'warn' };
   return { label: 'En curso', badge: 'info' };
 }
 

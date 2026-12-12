@@ -104,6 +104,8 @@
 
 .chips { display: flex; gap: var(--sp-2); min-width: 0; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; -webkit-overflow-scrolling: touch; }
 .chips::-webkit-scrollbar { display: none; }
+/* En formularios: todas las opciones a la vista, en varias líneas si hace falta */
+.chips-wrap { flex-wrap: wrap; overflow: visible; }
 .chip {
   flex: none; min-height: 36px; padding: 0 14px;
   display: inline-flex; align-items: center; gap: 6px;

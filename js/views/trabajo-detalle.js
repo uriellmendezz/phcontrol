@@ -95,7 +95,7 @@ export default async function trabajoDetalle(root, ctx) {
     }
     const ok = await confirmDialog({
       title: 'Terminar trabajo',
-      message: `Las visitas agendadas hasta hoy quedan como hechas y las posteriores se quitan de la agenda.${t.estado_pago === 'pagado' ? '' : ' El precio pasa a "pendiente de cobro".'}`,
+      message: 'Las visitas agendadas hasta hoy quedan como hechas y las posteriores se quitan de la agenda.',
       confirm: 'Terminar'
     });
     if (!ok) return;

@@ -12,6 +12,15 @@ import { ESTADOS, RECURRENCIAS, overlaps, createSeries, createDias, updateOccurr
 import { tipoInfo, guardarTrabajo, esTrabajo, tipoDeTrabajo, parteDe, etiquetaVisita } from '../domain/trabajos.js';
 import { tipoField, trabajoFields, bindTrabajoFields, readMontoTrabajo } from '../ui/trabajo-fields.js';
 
+/** 30 → "30 min", 60 → "1 hora", 90 → "1 h 30", 120 → "2 horas". */
+function textoDur(m) {
+  const h = Math.floor(m / 60);
+  const r = m % 60;
+  if (!h) return `${m} min`;
+  if (!r) return h === 1 ? '1 hora' : `${h} horas`;
+  return `${h} h ${String(r).padStart(2, '0')}`;
+}
+
 export default async function agendaForm(root, ctx) {
   const id = ctx.params.id;
   const item = id ? get('agenda', id) : null;
@@ -39,6 +48,8 @@ export default async function agendaForm(root, ctx) {
   const init = draft && !fromLink && (!item || draft.t > Date.parse(item.actualizado_en)) ? { ...base, ...draft.data } : base;
   const c = item ? get('clientes', item.cliente_id) : null;
   const st = item ? ESTADOS[item.estado] : null;
+  // Duración: botones con las habituales (más la de Ajustes) y "Personalizado" para escribir los minutos.
+  const opcionesDur = [...new Set([30, 60, 90, 120, 180, Number(cfg.agenda.duracion) || 45])].sort((a, b) => a - b);
   const numeroVisita = item && esTrabajo(item.tipo) ? etiquetaVisita(item.trabajo_id, { kind: 'agenda', id: item.id, visita_id: item.visita_id }) : '';
 
   mount(root, html`
@@ -67,7 +78,13 @@ export default async function agendaForm(root, ctx) {
         <div class="field"><label for="fecha">Fecha *</label><input class="input" type="date" id="fecha" name="fecha" required></div>
         <div class="field"><label for="hora">Hora *</label><input class="input" type="time" id="hora" name="hora" required step="300"></div>
       </div>
-      <div class="field"><label for="dur">Duración estimada</label><div class="input-suffix"><input class="input" id="dur" name="duracion" inputmode="numeric"><span>min</span></div></div>
+      <div class="field"><span class="label" id="dur-label">Duración estimada</span>
+        <div class="chips chips-wrap" role="group" aria-labelledby="dur-label">
+          ${opcionesDur.map((m) => html`<button type="button" class="chip" data-dur="${m}" aria-pressed="false">${textoDur(m)}</button>`)}
+          <button type="button" class="chip" data-dur="otro" aria-pressed="false">Personalizado</button>
+        </div>
+        <div class="input-suffix" id="dur-otro" hidden style="margin-top:8px"><input class="input" id="dur" name="duracion" inputmode="numeric" aria-label="Duración en minutos" autocomplete="off"><span>min</span></div>
+      </div>
       ${item ? (item.serie_id ? html`<div class="field"><span class="label">Aplicar cambios a</span>
           <div class="segmented" role="radiogroup">
             <label class="seg-radio"><input type="radio" name="scope" value="una" checked> Solo esta</label>
@@ -95,8 +112,29 @@ export default async function agendaForm(root, ctx) {
   const trabajoUI = bindTrabajoFields(form, { init });
   // Al cambiar el tipo se propone la duración habitual (salvo que ya la hayas escrito).
   let duracionTocada = !!item || String(init.duracion) !== String(tipoInfo(init.tipo).duracion || cfg.agenda.duracion);
+  let durOtro = false; // eligió "Personalizado" (aunque los minutos coincidan con un botón)
+  const pintarDur = () => {
+    const v = Number(form.duracion.value);
+    const preset = !durOtro && opcionesDur.includes(v);
+    root.querySelectorAll('[data-dur]').forEach((b) => b.setAttribute('aria-pressed', String(preset ? Number(b.dataset.dur) === v : b.dataset.dur === 'otro')));
+    root.querySelector('#dur-otro').hidden = preset;
+  };
+  on(root, 'click', '[data-dur]', (e, b) => {
+    duracionTocada = true;
+    durOtro = b.dataset.dur === 'otro';
+    if (!durOtro) form.duracion.value = b.dataset.dur;
+    pintarDur();
+    if (durOtro) { form.duracion.focus(); form.duracion.select(); }
+    form.duracion.dispatchEvent(new Event('input', { bubbles: true })); // revisa superposición y guarda el borrador
+  });
   form.duracion.addEventListener('input', () => { duracionTocada = true; });
-  form.tipo.addEventListener('change', () => { if (!duracionTocada) form.duracion.value = tipoInfo(form.tipo.value).duracion || cfg.agenda.duracion; });
+  form.tipo.addEventListener('change', () => {
+    if (duracionTocada) return;
+    form.duracion.value = tipoInfo(form.tipo.value).duracion || cfg.agenda.duracion;
+    durOtro = false;
+    pintarDur();
+  });
+  pintarDur();
 
   function check() {
     const d = formData(form);
@@ -157,6 +195,7 @@ export default async function agendaForm(root, ctx) {
       else if (d.hasta < d.fecha) errors.hasta = 'Tiene que ser posterior a la fecha de inicio.';
     }
     if (Object.keys(errors).length) {
+      if (errors.duracion) { durOtro = true; pintarDur(); } // que se vea el campo con el error
       showErrors(form, errors);
       if (errors.cliente_id) form.querySelector('#combo-cliente_id')?.focus();
       return;

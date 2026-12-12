@@ -6,7 +6,7 @@
  * - Supabase (datos, sesión, fotos, Realtime): nunca se cachea (los datos viven en IndexedDB).
  * Al publicar cambios, subí VERSION para que los iPhones reciban la actualización.
  */
-const VERSION = 'v3.2.0';
+const VERSION = 'v3.2.1';
 // El prefijo "phcontrol-" es histórico: se mantiene para que la limpieza borre las cachés viejas.
 const SHELL = `phcontrol-shell-${VERSION}`;
 const RUNTIME = 'phcontrol-runtime';
@@ -30,6 +30,7 @@ const ASSETS = [
   './js/ui/components.js',
   './js/ui/charts.js',
   './js/ui/share-card.js',
+  './js/ui/gastos.js',
   './js/ui/trabajo-fields.js',
   './js/util/format.js',
   './js/util/geo.js',
@@ -160,7 +161,9 @@ self.addEventListener('fetch', (event) => {
 });
 
 async function cacheFirst(req) {
-  const hit = await caches.match(req, { ignoreSearch: true });
+  // Primero el shell de esta versión: así una copia vieja que haya quedado en RUNTIME nunca le gana.
+  const shell = await caches.open(SHELL);
+  const hit = (await shell.match(req, { ignoreSearch: true })) || (await caches.match(req, { ignoreSearch: true }));
   if (hit) return hit;
   try {
     const res = await fetch(req);
