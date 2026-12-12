@@ -134,16 +134,32 @@ export default async function calendario(root, ctx) {
         </button>`;
       })}</div>
     </div>
-    <div class="section"><div class="section-head"><h2 class="section-title">${capFirst(longDate(fecha))}</h2><a class="section-link" href="#/agenda/nueva?fecha=${fecha}">Agendar</a></div>
-      ${sel.length ? html`<div class="list">${sel.map((e) => {
-        const c = get('clientes', e.cliente_id);
-        const st = ESTADOS[e.estado] || ESTADOS.pendiente;
-        return html`<button type="button" class="list-item" data-ev="${e.kind}:${e.id}" style="text-align:left;width:100%">
-          <span class="dot" style="background:${st.color}"></span>
-          <div class="li-main"><div class="li-title">${e.hora} · ${fullName(c)}</div><div class="li-sub">${[tipoInfo(e.tipo).label, c?.direccion].filter(Boolean).join(' · ')}</div></div>
-          <span class="badge ${st.badge}">${st.label}</span></button>`;
-      })}</div>` : html`<p class="muted small">Sin visitas este día.</p>`}
-    </div>`;
+    ${fecha !== t ? html`<div class="section"><div class="section-head"><h2 class="section-title">${capFirst(longDate(fecha))}</h2><a class="section-link" href="#/agenda/nueva?fecha=${fecha}">Agendar</a></div>
+      ${dayList(sel, 'Sin visitas este día.')}
+    </div>` : ''}`;
+  }
+
+  /** Lista de turnos de un día (la usan "Hoy" y el día elegido en la vista Mes). */
+  function dayList(evs, vacio) {
+    if (!evs.length) return html`<p class="muted small">${vacio}</p>`;
+    return html`<div class="list">${evs.map((e) => {
+      const c = get('clientes', e.cliente_id);
+      const st = ESTADOS[e.estado] || ESTADOS.pendiente;
+      return html`<button type="button" class="list-item" data-ev="${e.kind}:${e.id}" style="text-align:left;width:100%">
+        <span class="dot" style="background:${st.color}"></span>
+        <div class="li-main"><div class="li-title">${e.hora} · ${fullName(c)}</div><div class="li-sub">${[tipoInfo(e.tipo).label, c?.direccion].filter(Boolean).join(' · ')}</div></div>
+        <span class="badge ${st.badge}">${st.label}</span></button>`;
+    })}</div>`;
+  }
+
+  /** Turnos de hoy: van siempre primero, sea cual sea el período que se esté mirando. */
+  function hoySection() {
+    const t = today();
+    const evs = events(t, t);
+    return html`<section class="section cal-hoy" aria-labelledby="h-hoy">
+      <div class="section-head"><h2 class="section-title" id="h-hoy">Hoy · ${longDate(t)}${evs.length ? ` · ${evs.length}` : ''}</h2><a class="section-link" href="#/agenda/nueva?fecha=${t}">Agendar</a></div>
+      ${dayList(evs, 'Sin visitas para hoy.')}
+    </section>`;
   }
 
   function render() {
@@ -151,6 +167,7 @@ export default async function calendario(root, ctx) {
     const evs = events(r.from, r.to);
     const days = vista === 'dia' ? [fecha] : vista === 'semana' ? Array.from({ length: 7 }, (_, i) => addDays(r.from, i)) : [];
     mount(root, html`
+      ${hoySection()}
       <div class="cal-top">
         <div class="row-between">
           <h1 class="page-title cal-title">${capFirst(title())}</h1>
@@ -171,16 +188,8 @@ export default async function calendario(root, ctx) {
       </div>`);
     // El botón "+" va fuera de la vista (en #fab-root) para quedar siempre visible sobre la barra inferior.
     mount(document.getElementById('fab-root'), html`<a class="fab" href="#/agenda/nueva?fecha=${fecha}" aria-label="Programar visita">${icon('plus')}</a>`);
-    // Lleva la grilla cerca del primer evento (solo al cambiar de período o vista, no en cada sincronización).
-    const body = root.querySelector('.tg-body');
-    if (body && needScroll) {
-      const first = evs.filter((e) => days.includes(e.fecha))[0];
-      const ph = vista === 'semana' ? 52 : 64;
-      const h = first ? timeToMin(first.hora) / 60 : 8;
-      const sc = scroller();
-      const bodyTop = body.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop;
-      sc.scrollTo({ top: Math.max(0, (h - H0 - 0.5) * ph + bodyTop - 120), behavior: 'instant' });
-    }
+    // Al abrir o cambiar de período o vista, arranca siempre desde arriba (no en cada sincronización).
+    if (needScroll) scroller().scrollTo({ top: 0, behavior: 'instant' });
     needScroll = false;
     history.replaceState(null, '', `#/calendario?vista=${vista}&fecha=${fecha}`);
   }
@@ -207,6 +216,7 @@ export default async function calendario(root, ctx) {
         ${esTrabajo(a.tipo) && get('trabajos', a.trabajo_id) ? html`<p style="margin-top:6px"><a class="section-link" href="#/trabajos/${a.trabajo_id}">Ver el trabajo completo →</a></p>` : ''}
         ${c?.direccion ? html`<p class="small" style="margin-top:10px">${c.direccion}${c.barrio ? `, ${c.barrio}` : ''}</p>` : ''}
         ${a.notas ? html`<p class="small muted" style="margin-top:6px;white-space:pre-wrap">${a.notas}</p>` : ''}
+        ${c?.enchufe_ubicacion ? html`<p class="small" style="margin-top:6px;white-space:pre-wrap"><strong>Enchufe:</strong> ${c.enchufe_ubicacion}</p>` : ''}
         ${quickActions(c, { waText: `Hola ${c?.nombre || ''}! Voy en camino para ${tipoInfo(a.tipo).para || 'el mantenimiento'} de la pileta.` })}
         <div class="stack" style="margin-top:16px">
           ${a.estado !== 'hecha' ? html`<a class="btn btn-block" href="#/visitas/nueva?agenda=${a.id}">${icon('check')}Registrar visita</a>` : a.visita_id ? html`<a class="btn btn-block btn-ghost" href="#/visitas/${a.visita_id}">Ver registro de la visita</a>` : ''}

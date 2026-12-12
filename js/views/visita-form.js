@@ -6,10 +6,11 @@ import { settings } from '../data/settings.js';
 import { getDraft, saveDraft, clearDraft } from '../data/drafts.js';
 import { idb } from '../data/db.js';
 import { toast } from '../ui/toast.js';
+import { mejorarTexto, isConfigured } from '../data/api.js';
 import { navigate } from '../router.js';
 import { today, nowTime, parseNum, num, money, fdatetime } from '../util/format.js';
 import { PARAMS } from '../domain/chem.js';
-import { guardarTrabajo, cerrarTurnos, esTrabajo, tipoDeTrabajo, etiquetaVisita } from '../domain/trabajos.js';
+import { guardarTrabajo, cerrarTurnos, esTrabajo, tipoDeTrabajo, etiquetaVisita, tipoInfo } from '../domain/trabajos.js';
 import { tipoField, trabajoFields, bindTrabajoFields, readMontoTrabajo } from '../ui/trabajo-fields.js';
 
 const OPTIONAL = ['alcalinidad', 'estabilizante'];
@@ -103,7 +104,12 @@ export default async function visitaForm(root, ctx) {
         ${photoField('foto_despues', 'Después', init.foto_despues)}
       </div>
 
-      <div class="field"><label for="obs">Observaciones</label><textarea class="textarea" id="obs" name="observaciones" placeholder="Estado del agua, equipos, recomendaciones…"></textarea></div>
+      <div class="field">
+        <div class="row-between"><label for="obs">Observaciones</label>
+          <button class="btn btn-sm btn-ghost" type="button" data-action="ia" ${isConfigured() ? '' : 'hidden'}>${icon('sparkle')}Mejorar con IA</button></div>
+        <textarea class="textarea" id="obs" name="observaciones" placeholder="Estado del agua, equipos, recomendaciones…"></textarea>
+        <p class="field-hint" id="ia-hint" hidden></p>
+      </div>
 
       <p class="fieldset-title">Cobro</p>
       ${trabajoFields({ cobro: true })}
@@ -178,6 +184,33 @@ export default async function visitaForm(root, ctx) {
   }
 
   const persistDraft = debounce(() => saveDraft(draftKey, { ...formData(form), productos: readProds() }), 400);
+
+  // Mejorar con IA: reescribe las observaciones (máx. 400 caracteres) y deja deshacer el cambio.
+  let obsOriginal = null;
+  const obs = form.querySelector('#obs');
+  const iaHint = form.querySelector('#ia-hint');
+  const setObs = (t) => { obs.value = t; obs.dispatchEvent(new Event('input', { bubbles: true })); };
+  on(root, 'click', '[data-action="ia"]', async (e, b) => {
+    const texto = obs.value.trim();
+    if (!texto) { toast('Escribí las observaciones primero.'); obs.focus(); return; }
+    if (!navigator.onLine) { toast('Necesitás conexión para usar la IA.'); return; }
+    b.classList.add('is-loading'); b.disabled = true;
+    try {
+      const nuevo = await mejorarTexto(texto, tipoInfo(form.querySelector('[name="tipo"]')?.value || '').label);
+      obsOriginal = obs.value;
+      setObs(nuevo);
+      mount(iaHint, html`Texto mejorado (${nuevo.length}/400). <a href="#" data-action="ia-undo">Deshacer</a>`);
+      iaHint.hidden = false;
+    } catch (err) { toast(err.message, { duration: 5000 }); }
+    finally { b.classList.remove('is-loading'); b.disabled = false; }
+  });
+  on(root, 'click', '[data-action="ia-undo"]', (e) => {
+    e.preventDefault();
+    if (obsOriginal === null) return;
+    setObs(obsOriginal);
+    obsOriginal = null;
+    iaHint.hidden = true;
+  });
   form.addEventListener('input', () => { persistDraft(); chemWarn(); });
   form.addEventListener('change', persistDraft);
   bindPhotoFields(form, persistDraft);

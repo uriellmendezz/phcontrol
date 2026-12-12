@@ -48,6 +48,11 @@ export default async function clienteForm(root, ctx) {
         <button class="btn btn-sm btn-ghost" type="button" data-action="clear-geo" hidden>Quitar ubicación</button>
       </div>
 
+      <p class="fieldset-title">Enchufe</p>
+      ${photoField('enchufe_foto', 'Foto del enchufe a usar', init.enchufe_foto || '')}
+      <div class="field"><label for="enchufe">¿Dónde está?</label><textarea class="textarea" id="enchufe" name="enchufe_ubicacion" placeholder="Ej.: en la galería, detrás de la parrilla, a la izquierda de la puerta del quincho."></textarea>
+        <p class="field-hint">Para encontrarlo rápido al conectar la bomba o la aspiradora.</p></div>
+
       <p class="fieldset-title">Tarifa</p>
       <div class="grid-2">
         <div class="field"><label for="tt">Modalidad</label><select class="select" id="tt" name="tarifa_tipo"><option value="visita">Por visita</option><option value="abono">Abono mensual</option></select></div>
@@ -140,7 +145,8 @@ export default async function clienteForm(root, ctx) {
         ...(existing || {}),
         nombre: d.nombre, apellido: d.apellido, telefono: d.telefono, email: d.email,
         direccion: d.direccion, barrio: d.barrio, lat: d.lat, lng: d.lng, maps_url: d.maps_url,
-        tarifa_tipo: d.tarifa_tipo, tarifa_monto: tm, estado: d.estado, notas: d.notas
+        tarifa_tipo: d.tarifa_tipo, tarifa_monto: tm, estado: d.estado, notas: d.notas,
+        enchufe_foto: d.enchufe_foto || '', enchufe_ubicacion: d.enchufe_ubicacion
       });
       if (pileta && (piletaTieneDatos(pileta) || d.p_foto)) {
         await save('piletas', { ...pileta, cliente_id: rec.id, foto: d.p_foto, nombre: pileta.nombre || 'Pileta principal' });

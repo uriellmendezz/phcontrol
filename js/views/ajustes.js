@@ -2,7 +2,7 @@ import { html, mount, on, formData, showErrors } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { pageHead } from '../ui/components.js';
 import { settings, saveSettings, DEFAULTS } from '../data/settings.js';
-import { getConnection, isConfigured, logout } from '../data/api.js';
+import { getConnection, isConfigured, logout, syncGoogleCalendar } from '../data/api.js';
 import { getStatus, syncNow, fullResync, getQueue, discardFailed, refreshPending } from '../data/sync.js';
 import { bus, getRaw } from '../data/store.js';
 import { ENTITIES } from '../data/schema.js';
@@ -14,6 +14,9 @@ import { toast } from '../ui/toast.js';
 import { fdatetime, parseNum, num } from '../util/format.js';
 import { PARAMS } from '../domain/chem.js';
 import { TEMAS, getThemePref, setThemePref } from '../ui/theme.js';
+
+/** Avisos que se pueden elegir para Google Calendar (minutos antes de la visita). Google admite hasta 5. */
+const GCAL_AVISOS = [[1440, '1 día antes'], [120, '2 horas antes'], [60, '1 hora antes'], [30, '30 minutos antes'], [15, '15 minutos antes']];
 
 const STATE_TXT = { ok: 'Sincronizado', pendiente: 'Cambios pendientes', sincronizando: 'Sincronizando…', offline: 'Sin conexión', error: 'Error', sin_configurar: 'Sin configurar' };
 
@@ -82,6 +85,20 @@ export default async function ajustes(root, ctx) {
           <div class="field"><label for="g-h0">Calendario desde</label><div class="input-suffix"><input class="input" id="g-h0" name="agenda.hora_inicio" inputmode="numeric" value="${cfg.agenda.hora_inicio}"><span>h</span></div></div>
           <div class="field"><label for="g-h1">hasta</label><div class="input-suffix"><input class="input" id="g-h1" name="agenda.hora_fin" inputmode="numeric" value="${cfg.agenda.hora_fin}"><span>h</span></div></div>
         </div>
+      </section>
+
+      <section class="card form" aria-labelledby="h-gcal">
+        <h2 class="section-title" id="h-gcal">Google Calendar</h2>
+        <p class="small muted">Las visitas agendadas se copian solas al calendario "Pulcro Piletas" de tu cuenta de Google. Los cambios se hacen acá: lo que edites en Google se pisa en la próxima actualización.</p>
+        <div class="field"><span class="label">Avisos en el teléfono</span>
+          ${GCAL_AVISOS.map(([m, l]) => html`<label class="check"><input type="checkbox" name="gcal.rec.${m}" ${cfg.gcal.recordatorios.map(Number).includes(m) ? 'checked' : ''}> ${l}</label>`)}
+        </div>
+        <label class="check"><input type="checkbox" name="gcal.mostrar_hechas" ${cfg.gcal.mostrar_hechas ? 'checked' : ''}> Dejar las visitas hechas en el calendario (con ✓)</label>
+        <div class="btn-row">
+          <button class="btn btn-sm btn-ghost" type="button" data-action="gcal" ${isConfigured() ? '' : 'disabled'}>${icon('calendar')}Actualizar ahora</button>
+          <button class="btn btn-sm btn-ghost" type="button" data-action="gcal-forzar" ${isConfigured() ? '' : 'disabled'}>Rehacer todos los eventos</button>
+        </div>
+        <p class="small" id="gcal-res" aria-live="polite"></p>
       </section>
 
       <section class="card form" aria-labelledby="h-rang">
@@ -199,7 +216,7 @@ export default async function ajustes(root, ctx) {
     e.preventDefault();
     const d = formData(cfgForm);
     const errors = {};
-    const out = { negocio: {}, clima: {}, alertas: {}, agenda: {}, rangos: {} };
+    const out = { negocio: {}, clima: {}, alertas: {}, agenda: {}, rangos: {}, gcal: {} };
     const numField = (name, { min = -Infinity, max = Infinity } = {}) => {
       const v = parseNum(d[name]);
       if (v === '' || Number.isNaN(v) || v < min || v > max) { errors[name] = `Valor entre ${min} y ${max}.`; return null; }
@@ -216,6 +233,8 @@ export default async function ajustes(root, ctx) {
     out.agenda.repetir_semanas = numField('agenda.repetir_semanas', { min: 1, max: 52 });
     out.agenda.hora_inicio = numField('agenda.hora_inicio', { min: 0, max: 23 });
     out.agenda.hora_fin = numField('agenda.hora_fin', { min: 1, max: 24 });
+    out.gcal.recordatorios = GCAL_AVISOS.map(([m]) => m).filter((m) => d[`gcal.rec.${m}`]);
+    out.gcal.mostrar_hechas = !!d['gcal.mostrar_hechas'];
     if (!errors['agenda.hora_fin'] && out.agenda.hora_fin <= out.agenda.hora_inicio) errors['agenda.hora_fin'] = 'Tiene que ser mayor que "desde".';
     for (const k of Object.keys(PARAMS)) {
       const a = numField(`rangos.${k}.0`, { min: 0, max: 1000 });
@@ -226,6 +245,29 @@ export default async function ajustes(root, ctx) {
     if (Object.keys(errors).length) { showErrors(cfgForm, errors); return; }
     await saveSettings(out);
     toast('Ajustes guardados');
+  });
+
+  // Google Calendar
+  const gcalRun = async (b, forzar) => {
+    const res = root.querySelector('#gcal-res');
+    b.classList.add('is-loading');
+    res.style.color = '';
+    res.textContent = forzar ? 'Rehaciendo los eventos… puede tardar un minuto.' : 'Actualizando…';
+    try {
+      const r = await syncGoogleCalendar({ forzar });
+      if (r.error) throw new Error(r.error);
+      const partes = [r.creados && `${r.creados} creado(s)`, r.actualizados && `${r.actualizados} actualizado(s)`, r.borrados && `${r.borrados} borrado(s)`].filter(Boolean);
+      res.textContent = `${partes.length ? partes.join(', ') : 'Todo estaba al día'}.${r.parcial ? ' Quedó una parte para la próxima pasada (en 30 minutos o al tocar de nuevo).' : ''}`;
+      if (r.errores?.length) { res.style.color = 'var(--danger)'; res.textContent += ` Errores: ${r.errores.join(' · ')}`; }
+    } catch (err) {
+      res.style.color = 'var(--danger)';
+      res.textContent = err.message;
+    } finally { b.classList.remove('is-loading'); }
+  };
+  on(root, 'click', '[data-action="gcal"]', (e, b) => gcalRun(b, false));
+  on(root, 'click', '[data-action="gcal-forzar"]', async (e, b) => {
+    if (!(await confirmDialog({ title: 'Rehacer todos los eventos', message: 'Vuelve a mandar a Google todas las visitas, cambien o no. Sirve si borraste o editaste eventos a mano en Google Calendar.', confirm: 'Rehacer' }))) return;
+    gcalRun(b, true);
   });
 
   // Backup

@@ -33,7 +33,7 @@ async function cardPhoto(ref) {
     const img = new Image();
     img.src = url;
     await img.decode();
-    const W = 936; const H = 936;
+    const W = 702; const H = 936; // 3:4, igual que en la tarjeta
     const s = Math.max(W / img.naturalWidth, H / img.naturalHeight);
     const canvas = document.createElement('canvas');
     canvas.width = W; canvas.height = H;
@@ -51,7 +51,7 @@ async function cardPhoto(ref) {
 
 const CARD_LABELS = { ph: 'pH', cloro: 'Cloro libre', alcalinidad: 'Alcalinidad', estabilizante: 'Estabilizante' };
 
-function paramRow(key, value, range) {
+export function paramRow(key, value, range) {
   if (value === '' || value === null || value === undefined) return '';
   const st = rangeStatus(value, range);
   const txt = st === 'ok' ? 'En rango' : value < range[0] ? 'Bajo' : 'Alto';
@@ -60,15 +60,20 @@ function paramRow(key, value, range) {
   const lo = min - w * 1.5; const hi = max + w * 1.5;
   const pct = (x) => Math.max(0, Math.min(100, ((x - lo) / (hi - lo)) * 100));
   return html`<div class="sc-param">
-    <div class="sc-param-name">${CARD_LABELS[key]}</div>
-    <div class="sc-param-val">${num(value)}${PARAMS[key].unit ? html`<span class="sc-unit">${PARAMS[key].unit}</span>` : ''}</div>
-    <div class="sc-track"><div class="sc-band" style="left:${pct(min)}%;width:${pct(max) - pct(min)}%"></div><div class="sc-mark ${st}" style="left:${pct(value)}%"></div></div>
-    <div class="sc-param-foot"><span>Objetivo ${num(min)}–${num(max)} ${PARAMS[key].unit}</span><span class="sc-chip ${st}">${txt}</span></div>
+    <div>
+      <div class="sc-param-name">${CARD_LABELS[key]}</div>
+      <div class="sc-param-val">${num(value)}${PARAMS[key].unit ? html`<span class="sc-unit">${PARAMS[key].unit}</span>` : ''}</div>
+    </div>
+    <div class="sc-param-side">
+      <span class="sc-chip ${st}">${txt}</span>
+      <div class="sc-track"><div class="sc-band" style="left:${pct(min)}%;width:${pct(max) - pct(min)}%"></div><div class="sc-mark ${st}" style="left:${pct(value)}%"></div></div>
+      <div class="sc-param-foot">Objetivo ${num(min)}–${num(max)} ${PARAMS[key].unit}</div>
+    </div>
   </div>`;
 }
 
 /** Achica la letra del nombre de cada producto hasta que entre en una línea sin tocar la cantidad. */
-function fitProductNames(card) {
+export function fitProductNames(card) {
   card.querySelectorAll('.sc-list li > span:first-child').forEach((name) => {
     let size = parseFloat(getComputedStyle(name).fontSize);
     while (name.scrollWidth > name.clientWidth && size > 14) {
@@ -79,17 +84,28 @@ function fitProductNames(card) {
 }
 
 const CARD_W = 1080;
-const CARD_H = 1350;
+const CARD_H = 1350; // 4:5, siempre
+const FOTO_MAX = 608; // 3:4 sobre 456 px de ancho
+// Alto mínimo de las fotos en cada nivel: primero ceden las fotos un poco, después los textos.
+const NIVELES = [['', 440], ['compact', 400], ['tight', 340]];
 
 /**
- * La tarjeta mide siempre 1080 × 1350. Si el contenido no entra, se achican textos y tarjetas por niveles
- * (compact, tight) y, como último recurso, se escala el cuerpo. Si sobra lugar, el contenido queda arriba y el pie abajo.
+ * La tarjeta mide siempre 1080 × 1350. Las fotos ocupan el alto que sobre (hasta FOTO_MAX). Si el contenido
+ * no entra, se achican las fotos hasta el mínimo del nivel y después textos y tarjetas (compact, tight); como
+ * último recurso se escala el cuerpo. Si sobra lugar, el contenido queda arriba y el pie abajo.
  */
-function fitCardHeight(card) {
+export function fitCardHeight(card) {
   card.style.height = '';
-  for (const level of ['compact', 'tight']) {
+  const fotos = [...card.querySelectorAll('.sc-photos img')];
+  const setFoto = (h) => fotos.forEach((img) => { img.style.height = `${h}px`; });
+  for (const [level, min] of NIVELES) {
+    if (level) card.classList.add(level);
+    setFoto(FOTO_MAX);
+    const over = card.scrollHeight - CARD_H;
+    if (over <= 0) break;
+    if (!fotos.length) continue;
+    setFoto(Math.max(min, FOTO_MAX - over));
     if (card.scrollHeight <= CARD_H) break;
-    card.classList.add(level);
   }
   const over = card.scrollHeight - CARD_H;
   if (over > 0) {
@@ -108,35 +124,34 @@ export async function buildCard(v) {
   const cfg = settings();
   const c = get('clientes', v.cliente_id);
   const p = v.pileta_id ? get('piletas', v.pileta_id) : null;
-  const [logoVector, waves, antes, despues] = await Promise.all([
+  const [logoVector, antes, despues] = await Promise.all([
     toDataURL('assets/logo/logo-white.png'),
-    toDataURL('assets/img/ondas.svg').catch(() => ''),
     cardPhoto(v.foto_antes),
     cardPhoto(v.foto_despues)
   ]);
+  const medidos = ['ph', 'cloro', 'alcalinidad', 'estabilizante'].filter((k) => v[k] !== '' && v[k] !== null && v[k] !== undefined).length;
   const productos = Array.isArray(v.productos) ? v.productos.filter((x) => x.nombre) : [];
   const el = document.createElement('div');
   el.className = 'share-card';
   mount(el, html`
-    <div class="sc-head" style="background-image:url('${waves}')">
-      <div class="sc-head-inner">
+    <div class="sc-head">
+      <div class="sc-head-main">
         <div class="sc-kicker">Reporte de ${tipoInfo(v.tipo).reporte}</div>
         <div class="sc-title">${fullName(c)}</div>
         <div class="sc-sub">${capFirst(longDate(v.fecha))}${v.hora ? ` · ${v.hora} h` : ''}</div>
       </div>
+      ${c?.direccion || p ? html`<div class="sc-head-meta">
+        ${c?.direccion ? html`<div>${c.direccion}${c.barrio ? html`<br>${c.barrio}` : ''}</div>` : ''}
+        ${p ? html`<div class="sc-head-pileta">${p.nombre || 'Pileta'}${p.m3 !== '' ? ` · ${num(p.m3)} m³` : ''}</div>` : ''}
+      </div>` : ''}
     </div>
     <div class="sc-body">
-      <div class="sc-meta">
-        ${c?.direccion ? html`<span>${c.direccion}${c.barrio ? `, ${c.barrio}` : ''}</span>` : ''}
-        ${p ? html`<span>${p.nombre || 'Pileta'}${p.m3 !== '' ? ` · ${num(p.m3)} m³` : ''}</span>` : ''}
-      </div>
       ${['ph', 'cloro', 'alcalinidad', 'estabilizante'].some((k) => v[k] !== '') ? html`
         <div class="sc-section-title">Valores medidos</div>
-        <div class="sc-params">
+        <div class="sc-params${medidos > 2 ? ` fila n${medidos}` : ''}">
           ${['ph', 'cloro', 'alcalinidad', 'estabilizante'].map((k) => paramRow(k, v[k], cfg.rangos[k]))}
         </div>` : ''}
       ${(antes || despues) ? html`
-        <div class="sc-section-title">Antes y después</div>
         <div class="sc-photos">
           ${antes ? html`<figure><img src="${antes}" alt=""><figcaption>Antes</figcaption></figure>` : ''}
           ${despues ? html`<figure><img src="${despues}" alt=""><figcaption>Después</figcaption></figure>` : ''}

@@ -11,6 +11,7 @@ import { longDate, fullName, money, num, waNumber, capFirst } from '../util/form
 import { PARAMS, fmtQty } from '../domain/chem.js';
 import { applyStock } from './visita-form.js';
 import { shareVisit } from '../ui/share-card.js';
+import { gastosSection, bindGastos, eliminarGastos } from '../ui/gastos.js';
 import { tipoInfo, estadoTrabajo, resumenTrabajo, esTrabajo, etiquetaVisita } from '../domain/trabajos.js';
 
 const PAGO = { pagado: ['Pagado', 'ok'], pendiente: ['Pendiente de cobro', 'danger'], sin_cargo: ['Sin cargo / abono', ''] };
@@ -73,6 +74,8 @@ export default async function visitaDetalle(root, ctx) {
         </div>`}
       </section>
 
+      ${vaciado && !trabajo ? '' : gastosSection(trabajo ? { trabajo_id: trabajo.id } : { visita_id: v.id }, trabajo ? trabajo.monto : v.monto)}
+
       <section class="section"><h2 class="section-title" style="margin-bottom:12px">Cliente</h2>
         <div class="card"><p class="strong">${fullName(c)}</p><p class="card-sub">${c?.direccion || ''}</p>${quickActions(c)}</div>
       </section>
@@ -92,9 +95,10 @@ export default async function visitaDetalle(root, ctx) {
   });
   on(root, 'click', '[data-action="delete"]', async () => {
     const v = get('visitas', ctx.params.id);
-    const ok = await confirmDialog({ title: 'Eliminar visita', message: 'Se borra el registro y se devuelven al stock los productos usados. No se puede deshacer.', confirm: 'Eliminar', danger: true });
+    const ok = await confirmDialog({ title: 'Eliminar visita', message: `Se borra el registro y se devuelven al stock los productos usados.${esTrabajo(v.tipo) ? '' : ' También se borran las compras registradas para esta visita.'} No se puede deshacer.`, confirm: 'Eliminar', danger: true });
     if (!ok) return;
     await applyStock(v.productos || [], []);
+    if (!esTrabajo(v.tipo)) await eliminarGastos({ visita_id: v.id });
     await remove('visitas', v.id);
     const ag = v.agenda_id ? get('agenda', v.agenda_id) : null;
     if (ag && ag.visita_id === v.id) await save('agenda', { ...ag, estado: 'pendiente', visita_id: '' });
@@ -102,6 +106,13 @@ export default async function visitaDetalle(root, ctx) {
     navigate('#/visitas', { replace: true });
   });
 
+  bindGastos(root, () => {
+    const v = get('visitas', ctx.params.id);
+    if (!v) return null;
+    if (!esTrabajo(v.tipo)) return { visita_id: v.id };
+    return v.trabajo_id && get('trabajos', v.trabajo_id) ? { trabajo_id: v.trabajo_id } : null;
+  });
+
   render();
-  ctx.onChange(render, ['visitas', 'clientes', 'piletas', 'trabajos', '*']);
+  ctx.onChange(render, ['visitas', 'clientes', 'piletas', 'trabajos', 'compras', '*']);
 }

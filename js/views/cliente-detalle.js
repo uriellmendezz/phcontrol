@@ -76,6 +76,14 @@ export default async function clienteDetalle(root, ctx) {
           </div></a>`)}</div>` : html`<p class="muted small">Sin piletas cargadas.</p>`}
       </section>
 
+      <section class="section">
+        <div class="section-head"><h2 class="section-title">Enchufe</h2><a class="section-link" href="#/clientes/${c.id}/editar">${c.enchufe_foto || c.enchufe_ubicacion ? 'Editar' : '+ Agregar'}</a></div>
+        ${c.enchufe_foto || c.enchufe_ubicacion ? html`<div class="card enchufe-card">
+          ${c.enchufe_foto ? html`<figure class="photo-fig"><img data-photo="${c.enchufe_foto}" alt="Enchufe a usar" class="img-ph" loading="lazy"></figure>` : ''}
+          ${c.enchufe_ubicacion ? html`<p style="white-space:pre-wrap">${c.enchufe_ubicacion}</p>` : html`<p class="small muted">Sin descripción de dónde está.</p>`}
+        </div>` : html`<p class="muted small">Todavía no cargaste qué enchufe usar ni dónde está.</p>`}
+      </section>
+
       ${trabajos.length ? html`<section class="section">
         <div class="section-head"><h2 class="section-title">Trabajos</h2></div>
         <div class="list">${trabajos.map((t) => html`<a class="list-item" href="#/trabajos/${t.id}">

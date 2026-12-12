@@ -20,9 +20,12 @@ phcontrol/
 ├── .nojekyll                  Evita que GitHub Pages procese el sitio con Jekyll
 ├── .gitignore                 Excluye tu material privado del repo público
 ├── supabase/
-│   └── schema.sql             Tablas, trigger "el último gana", RLS, Realtime y bucket de fotos (pegar en el SQL Editor)
+│   ├── schema.sql             Tablas, trigger "el último gana", RLS, Realtime y bucket de fotos (pegar en el SQL Editor)
+│   ├── gcal.sql               (opcional) Triggers y tarea cada 30 min para Google Calendar (sección 2.9)
+│   └── functions/             Edge Functions: gcal-sync (agenda → Google Calendar) y mejorar-texto (IA, Groq)
 ├── scripts/
-│   └── migrar-desde-sheets.mjs  Migración única de Google Sheets → Supabase (corre en tu PC)
+│   ├── migrar-desde-sheets.mjs  Migración única de Google Sheets → Supabase (corre en tu PC)
+│   └── google-calendar-token.mjs  Permiso de Google y creación del calendario (una vez)
 ├── apps-script/               (retirado) backend anterior sobre Google Sheets, solo como respaldo
 ├── assets/
 │   ├── logo/                  main-logo.png, logo-white/azul.png (horizontal), logo-vertical-*.png, isotipo-*.png
@@ -93,6 +96,67 @@ phcontrol/
 La app ya no usa `apps-script/`. Queda como respaldo histórico: dejá la hoja como está y no la compartas. Cuando confirmes que
 todo está bien en Supabase podés borrar la carpeta `apps-script/` del repositorio.
 
+### 2.9 Google Calendar (opcional)
+Cada visita agendada aparece como evento en un calendario **"Pulcro Piletas"** de tu cuenta de Google, con aviso en el
+teléfono. Va **en una sola vía**: la app manda. Lo que cambies en Google se pisa en la próxima actualización.
+
+Cómo funciona: cuando un turno llega a Supabase (desde cualquier dispositivo, también lo cargado sin señal), un trigger avisa a la
+Edge Function `gcal-sync`, que crea, actualiza o borra el evento. Cada 30 minutos repasa todo por si algún aviso se perdió.
+Turnos cancelados o borrados, y los de clientes eliminados, se borran del calendario. Los hechos quedan con ✓ (se puede desactivar
+en Ajustes). Los avisos (1 día, 2 h, 1 h, 30 o 15 minutos antes) se eligen en **Ajustes → Google Calendar**.
+
+**1. Google Cloud (una vez)**
+1. https://console.cloud.google.com → creá un proyecto (por ejemplo "Pulcro Piletas").
+2. **APIs y servicios → Biblioteca** → habilitá **Google Calendar API**.
+3. **Pantalla de consentimiento de OAuth** (Google Auth Platform): tipo **Externo**, completá nombre y email, agregá tu email como
+   usuario de prueba y después **Publicar la app** (*In production*). **Importante:** en modo *Testing* el permiso vence a los 7 días.
+   No hace falta verificarla: al dar el permiso Google muestra "app no verificada" → *Configuración avanzada → Ir a…*.
+4. **Credenciales → Crear credenciales → ID de cliente de OAuth** → tipo **App de escritorio**. Copiá el ID y el secreto al `.env`:
+   ```
+   GOOGLE_CLIENT_ID=xxxx.apps.googleusercontent.com
+   GOOGLE_CLIENT_SECRET=xxxx
+   APP_URL=https://TU-USUARIO.github.io/TU-REPO      (opcional: enlace al turno dentro de cada evento)
+   ```
+
+**2. Dar el permiso y crear el calendario**
+```
+node scripts/google-calendar-token.mjs
+```
+Abre el navegador, pide permiso (solo para calendarios que crea la app: no ve tus otros calendarios), crea el calendario y guarda
+`GOOGLE_REFRESH_TOKEN`, `GCAL_CALENDAR_ID` y `GCAL_WEBHOOK_SECRET` en el `.env`, más un `.env.gcal` con lo que necesita la función.
+Los dos archivos quedan fuera del repo.
+
+**3. Publicar la función y cargar los secretos** (necesita iniciar sesión una vez con `npx supabase login`)
+```
+npx supabase functions deploy gcal-sync --no-verify-jwt --project-ref TU-PROYECTO
+npx supabase secrets set --env-file .env.gcal --project-ref TU-PROYECTO
+```
+(Sin la CLI: **Edge Functions → Deploy a new function → Via Editor**, nombre `gcal-sync`, pegá `supabase/functions/gcal-sync/index.ts`,
+desactivá *Verify JWT*, y cargá cada valor de `.env.gcal` en **Edge Functions → Secrets**.)
+
+**4. Conectar la base**: en el SQL Editor corré las dos líneas `vault.create_secret(...)` que te mostró el script y después
+todo `supabase/gcal.sql`.
+
+**5. Probar**: Ajustes → Google Calendar → **Actualizar ahora**. Tus visitas aparecen en Google Calendar (en el teléfono, activá
+el calendario "Pulcro Piletas" en la app de Google Calendar si no se ve).
+
+Si algo falla: Supabase → Edge Functions → `gcal-sync` → *Logs*. Si dice `invalid_grant`, el permiso venció (¿quedó la app en
+*Testing*?): volvé a correr el paso 2 y el `secrets set`.
+
+
+### 2.10 Mejorar observaciones con IA (opcional)
+En **Registrar visita → Observaciones**, el botón **Mejorar con IA** reescribe lo que anotaste: mejor redactado, sin errores de
+ortografía y con 400 caracteres como máximo, sin inventar datos. Se puede **Deshacer**. Necesita conexión.
+
+Usa el plan gratis de [Groq](https://console.groq.com) (modelo `qwen/qwen3.8-27b`; si no está o se agota el límite, prueba con
+`openai/gpt-oss-120b` y `openai/gpt-oss-20b`). La clave nunca está en la app: la usa la Edge Function `mejorar-texto`, que solo responde con tu sesión.
+1. En https://console.groq.com/keys creá una API key.
+2. Publicá la función y cargá la clave:
+   ```
+   npx supabase functions deploy mejorar-texto --no-verify-jwt --project-ref TU-PROYECTO
+   npx supabase secrets set GROQ_API_KEY=gsk_... --project-ref TU-PROYECTO
+   ```
+   (Opcional: `GROQ_MODEL` para usar otro modelo de Groq.)
 ---
 
 ## 3. Sincronización, offline y conflictos

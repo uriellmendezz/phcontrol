@@ -21,6 +21,7 @@
 .env.*
 /apps-script/.clasp.json
 /apps-script/secreto.gs
+/supabase/.temp/
 
 # Sistema
 .DS_Store

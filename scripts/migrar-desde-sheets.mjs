@@ -27,7 +27,7 @@ import { ENTITIES, SHEET_TO_ENTITY, normalize, toRow } from '../js/data/schema.j
 
 // La URL del Web App del Apps Script de siempre (no es secreta: sin usuario y contraseña no devuelve datos).
 const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbxnpYCD7w_1gLhDp_EdZUnUHw9M8FG9d0QFQ0FtYZv9CWRrx_PxcBvI0NHFcQbAO3RlVQ/exec';
-const PHOTO_FIELDS = { visitas: ['foto_antes', 'foto_despues'], piletas: ['foto'] };
+const PHOTO_FIELDS = { visitas: ['foto_antes', 'foto_despues'], piletas: ['foto'], clientes: ['enchufe_foto'] };
 const BATCH = 200;
 
 const args = new Set(process.argv.slice(2));

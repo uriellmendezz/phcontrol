@@ -66,7 +66,7 @@ export default async function stockView(root, ctx) {
 
   function compras() {
     const bajos = all('stock').filter(isLow);
-    const recientes = all('compras').sort(byDateDesc).slice(0, 20);
+    const recientes = all('compras').filter((c) => !c.visita_id && !c.trabajo_id).sort(byDateDesc).slice(0, 20); // las de trabajos no son reposiciones
     return html`
       <h2 class="section-title" style="margin-bottom:12px">Lista de compras sugerida</h2>
       ${bajos.length ? html`<div class="card"><ul class="shop-list">${bajos.map((p) => {

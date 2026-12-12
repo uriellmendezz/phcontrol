@@ -8,6 +8,7 @@ import { toast } from '../ui/toast.js';
 import { navigate } from '../router.js';
 import { fullName, money, fdate, parseNum, today, num } from '../util/format.js';
 import { ESTADOS } from '../domain/agenda.js';
+import { gastosSection, bindGastos, eliminarGastos } from '../ui/gastos.js';
 import { estadoTrabajo, diasDeTrabajo, guardarTrabajo, cerrarTurnos, eliminarTrabajo, tipoDeTrabajo, tipoInfo, parteDe } from '../domain/trabajos.js';
 
 export default async function trabajoDetalle(root, ctx) {
@@ -65,6 +66,8 @@ export default async function trabajoDetalle(root, ctx) {
         </div>`}
       </section>
 
+      ${gastosSection({ trabajo_id: t.id }, t.monto)}
+
       ${c ? html`<section class="section"><h2 class="section-title" style="margin-bottom:12px">Cliente</h2>
         <div class="card"><p class="strong">${fullName(c)}</p><p class="card-sub">${c.direccion || ''}</p>${quickActions(c)}</div></section>` : ''}
 
@@ -114,16 +117,19 @@ export default async function trabajoDetalle(root, ctx) {
   on(root, 'click', '[data-action="delete"]', async () => {
     const ok = await confirmDialog({
       title: 'Eliminar trabajo',
-      message: 'Se borran el precio y el cobro de este trabajo y las visitas que falten hacer. Las visitas ya registradas se conservan.',
+      message: 'Se borran el precio, el cobro y las compras de este trabajo, y las visitas que falten hacer. Las visitas ya registradas se conservan.',
       confirm: 'Eliminar', danger: true
     });
     if (!ok) return;
     const clienteId = getRaw('trabajos', id).cliente_id;
+    await eliminarGastos({ trabajo_id: id });
     await eliminarTrabajo(id);
     toast('Trabajo eliminado');
     navigate(get('clientes', clienteId) ? `#/clientes/${clienteId}` : '#/visitas', { replace: true });
   });
 
+  bindGastos(root, () => (get('trabajos', id) ? { trabajo_id: id } : null));
+
   render();
-  ctx.onChange(render, ['trabajos', 'visitas', 'agenda', 'clientes', 'piletas', '*']);
+  ctx.onChange(render, ['trabajos', 'visitas', 'agenda', 'clientes', 'piletas', 'compras', '*']);
 }

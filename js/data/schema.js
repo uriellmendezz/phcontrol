@@ -6,7 +6,7 @@
 export const ENTITIES = {
   clientes: {
     sheet: 'Clientes',
-    fields: { nombre: 's', apellido: 's', telefono: 's', email: 's', direccion: 's', barrio: 's', lat: 'n', lng: 'n', maps_url: 's', notas: 's', tarifa_tipo: 's', tarifa_monto: 'n', estado: 's' }
+    fields: { nombre: 's', apellido: 's', telefono: 's', email: 's', direccion: 's', barrio: 's', lat: 'n', lng: 'n', maps_url: 's', notas: 's', tarifa_tipo: 's', tarifa_monto: 'n', estado: 's', enchufe_foto: 's', enchufe_ubicacion: 's' }
   },
   piletas: {
     sheet: 'Piletas',
@@ -34,7 +34,7 @@ export const ENTITIES = {
   },
   compras: {
     sheet: 'Compras',
-    fields: { fecha: 'd', producto_id: 's', producto: 's', cantidad: 'n', costo_total: 'n' }
+    fields: { fecha: 'd', producto_id: 's', producto: 's', cantidad: 'n', costo_total: 'n', visita_id: 's', trabajo_id: 's' }
   },
   config: {
     sheet: 'Config',

@@ -43,6 +43,8 @@ create table if not exists public.clientes (
   tarifa_tipo text not null default '',
   tarifa_monto numeric,
   estado text not null default '',
+  enchufe_foto text not null default '',
+  enchufe_ubicacion text not null default '',
   constraint clientes_tarifa_tipo_ck check (tarifa_tipo in ('visita', 'abono', '')),
   constraint clientes_estado_ck check (estado in ('activo', 'inactivo', 'borrador', '')),
   constraint clientes_lat_ck check (lat is null or lat between -90 and 90),
@@ -275,6 +277,8 @@ create table if not exists public.compras (
   producto text not null default '',
   cantidad numeric,
   costo_total numeric,
+  visita_id text not null default '',
+  trabajo_id text not null default '',
   constraint compras_cantidad_ck check (cantidad is null or cantidad >= 0),
   constraint compras_costo_total_ck check (costo_total is null or costo_total >= 0)
 );
@@ -336,3 +340,12 @@ alter table public.visitas drop constraint if exists visitas_tipo_ck;
 alter table public.visitas add constraint visitas_tipo_ck check (tipo in ('vaciado', 'agua_verde', 'inspeccion', 'quimicos', ''));
 alter table public.agenda drop constraint if exists agenda_tipo_ck;
 alter table public.agenda add constraint agenda_tipo_ck check (tipo in ('vaciado', 'agua_verde', 'inspeccion', 'quimicos', ''));
+
+-- Clientes: foto del enchufe a usar y dónde está en la casa.
+alter table public.clientes add column if not exists enchufe_foto text not null default '';
+alter table public.clientes add column if not exists enchufe_ubicacion text not null default '';
+
+-- Compras: las hechas para una visita de mantenimiento o para un trabajo (vaciado, agua verde).
+-- Las reposiciones de stock quedan con los dos vacíos.
+alter table public.compras add column if not exists visita_id text not null default '';
+alter table public.compras add column if not exists trabajo_id text not null default '';

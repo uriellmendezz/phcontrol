@@ -18,7 +18,7 @@ import { ENTITIES, fromRow, toRow } from './schema.js';
 import { bus, emit, applyRemote, putLocal, getRaw, allRaw, requeue, setWriteHook } from './store.js';
 import { upload, isLocalRef } from './photos.js';
 
-const PHOTO_FIELDS = { visitas: ['foto_antes', 'foto_despues'], piletas: ['foto'] };
+const PHOTO_FIELDS = { visitas: ['foto_antes', 'foto_despues'], piletas: ['foto'], clientes: ['enchufe_foto'] };
 const BATCH = 80;
 const PAGE = 1000; // PostgREST devuelve como mucho 1000 filas por pedido
 /** Con Realtime alcanza con una vuelta de control de vez en cuando. */
