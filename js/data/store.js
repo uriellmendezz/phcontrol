@@ -4,7 +4,7 @@
  */
 import { idb } from './db.js';
 import { ENTITIES, normalize } from './schema.js';
-import { uid } from '../util/format.js';
+import { uid, today } from '../util/format.js';
 
 export const bus = new EventTarget();
 export const emit = (type, detail) => bus.dispatchEvent(new CustomEvent(type, { detail }));
@@ -127,12 +127,33 @@ export const visitasDe = (clienteId) => all('visitas').filter((v) => v.cliente_i
 export function byDateDesc(a, b) { return `${b.fecha} ${b.hora || ''}`.localeCompare(`${a.fecha} ${a.hora || ''}`); }
 export function byDateAsc(a, b) { return `${a.fecha} ${a.hora || ''}`.localeCompare(`${b.fecha} ${b.hora || ''}`); }
 
-/** Saldo pendiente de un cliente: visitas, ventas y trabajos (vaciado, agua verde) impagos, terminados o en curso. */
+/**
+ * Turnos de la agenda que ya se deben aunque la visita no esté registrada: tienen costo, no se pagaron,
+ * no se cancelaron y todavía no tienen registro de visita (al registrarla, el cobro pasa a la visita).
+ * Un turno único cuenta desde que se agenda; de una serie recurrente, solo los ya vencidos (hasta hoy)
+ * y el próximo, para no sumar de golpe todas las semanas que vienen.
+ * Los turnos de un trabajo (vaciado, agua verde) no tienen costo propio: se cobra el trabajo.
+ */
+export function turnosPorCobrar(clienteId) {
+  const t = today();
+  const candidatos = all('agenda').filter((a) => (!clienteId || a.cliente_id === clienteId) && get('clientes', a.cliente_id)
+    && Number(a.monto) > 0 && a.estado_pago !== 'pagado' && a.estado !== 'cancelada' && !a.visita_id && !a.trabajo_id);
+  const proximo = new Map(); // serie_id → id del próximo turno futuro
+  for (const a of candidatos) {
+    if (!a.serie_id || a.fecha <= t) continue;
+    const cur = proximo.get(a.serie_id);
+    if (!cur || `${a.fecha}${a.hora}` < `${cur.fecha}${cur.hora}`) proximo.set(a.serie_id, a);
+  }
+  return candidatos.filter((a) => !a.serie_id || a.fecha <= t || proximo.get(a.serie_id)?.id === a.id);
+}
+
+/** Saldo pendiente de un cliente: visitas, ventas, trabajos (vaciado, agua verde) y turnos agendados impagos. */
 export function saldoCliente(clienteId) {
   const v = all('visitas').filter((x) => x.cliente_id === clienteId && x.estado_pago === 'pendiente').reduce((s, x) => s + (Number(x.monto) || 0), 0);
   const ve = all('ventas').filter((x) => x.cliente_id === clienteId && x.estado_pago === 'pendiente').reduce((s, x) => s + (Number(x.monto) || 0), 0);
   const t = all('trabajos').filter((x) => x.cliente_id === clienteId && x.estado_pago !== 'pagado').reduce((s, x) => s + (Number(x.monto) || 0), 0);
-  return v + ve + t;
+  const a = turnosPorCobrar(clienteId).reduce((s, x) => s + (Number(x.monto) || 0), 0);
+  return v + ve + t + a;
 }
 
 /**

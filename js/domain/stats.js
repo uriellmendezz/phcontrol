@@ -1,5 +1,5 @@
 /** Estadísticas de ingresos por período, con comparación contra el período anterior. */
-import { all } from '../data/store.js';
+import { all, turnosPorCobrar } from '../data/store.js';
 import { porCobrar } from './trabajos.js';
 import { addDays, addMonths, startOfWeek, startOfMonth, seasonOf, today, parseDate, MESES_CORTOS, DIAS_CORTOS_LIST, diffDays } from '../util/format.js';
 
@@ -77,7 +77,8 @@ export function debts() {
   const items = [
     ...all('visitas').filter((v) => v.estado_pago === 'pendiente' && Number(v.monto) > 0).map((v) => ({ tipo: 'visita', ...v })),
     ...all('ventas').filter((v) => v.estado_pago === 'pendiente' && Number(v.monto) > 0).map((v) => ({ tipo: 'venta', ...v })),
-    ...all('trabajos').filter(porCobrar).map((t) => ({ ...t, tipo: 'vaciado', fecha: t.fecha_fin || t.fecha }))
+    ...all('trabajos').filter(porCobrar).map((t) => ({ ...t, tipo: 'vaciado', fecha: t.fecha_fin || t.fecha })),
+    ...turnosPorCobrar().map((a) => ({ ...a, tipo: 'turno' }))
   ];
   const porCliente = new Map();
   for (const it of items) {

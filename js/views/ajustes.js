@@ -81,6 +81,8 @@ export default async function ajustes(root, ctx) {
           <div class="field"><label for="g-dur">Duración por defecto</label><div class="input-suffix"><input class="input" id="g-dur" name="agenda.duracion" inputmode="numeric" value="${cfg.agenda.duracion}"><span>min</span></div></div>
           <div class="field"><label for="g-rep">Repetir series por</label><div class="input-suffix"><input class="input" id="g-rep" name="agenda.repetir_semanas" inputmode="numeric" value="${cfg.agenda.repetir_semanas}"><span>sem.</span></div></div>
         </div>
+        <div class="field"><label for="g-monto">Costo por defecto de cada visita agendada</label><div class="input-suffix"><input class="input" id="g-monto" name="agenda.monto" inputmode="decimal" value="${cfg.agenda.monto}"><span>$</span></div>
+          <p class="field-hint">Se propone al agendar y cuenta como saldo pendiente hasta que registrás la visita.</p></div>
         <div class="grid-2">
           <div class="field"><label for="g-h0">Calendario desde</label><div class="input-suffix"><input class="input" id="g-h0" name="agenda.hora_inicio" inputmode="numeric" value="${cfg.agenda.hora_inicio}"><span>h</span></div></div>
           <div class="field"><label for="g-h1">hasta</label><div class="input-suffix"><input class="input" id="g-h1" name="agenda.hora_fin" inputmode="numeric" value="${cfg.agenda.hora_fin}"><span>h</span></div></div>
@@ -231,6 +233,7 @@ export default async function ajustes(root, ctx) {
     out.alertas.proximos_dias = numField('alertas.proximos_dias', { min: 1, max: 60 });
     out.agenda.duracion = numField('agenda.duracion', { min: 5, max: 600 });
     out.agenda.repetir_semanas = numField('agenda.repetir_semanas', { min: 1, max: 52 });
+    out.agenda.monto = numField('agenda.monto', { min: 0, max: 100000000 });
     out.agenda.hora_inicio = numField('agenda.hora_inicio', { min: 0, max: 23 });
     out.agenda.hora_fin = numField('agenda.hora_fin', { min: 1, max: 24 });
     out.gcal.recordatorios = GCAL_AVISOS.map(([m]) => m).filter((m) => d[`gcal.rec.${m}`]);

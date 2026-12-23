@@ -1,7 +1,7 @@
 import { html, mount, on, initials } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { quickActions, errorState, rangeStatus, emptyState } from '../ui/components.js';
-import { get, piletasDe, visitasDe, saldoCliente, all, save, remove, byDateAsc } from '../data/store.js';
+import { get, piletasDe, visitasDe, saldoCliente, turnosPorCobrar, all, save, remove, byDateAsc } from '../data/store.js';
 import { settings } from '../data/settings.js';
 import { hydratePhotos } from '../data/photos.js';
 import { chemChart } from '../ui/charts.js';
@@ -28,7 +28,8 @@ export default async function clienteDetalle(root, ctx) {
     const pendientes = [
       ...all('visitas').filter((v) => v.cliente_id === c.id && v.estado_pago === 'pendiente').map((v) => ({ ...v, titulo: tipoInfo(v.tipo).label, href: `#/visitas/${v.id}` })),
       ...all('ventas').filter((v) => v.cliente_id === c.id && v.estado_pago === 'pendiente').map((v) => ({ ...v, titulo: `Venta: ${v.producto}`, href: '#/stock?tab=ventas' })),
-      ...trabajos.filter(porCobrar).map((t) => ({ ...t, titulo: tipoInfo(tipoDeTrabajo(t)).label, href: `#/trabajos/${t.id}`, fecha: t.fecha_fin || t.fecha }))
+      ...trabajos.filter(porCobrar).map((t) => ({ ...t, titulo: tipoInfo(tipoDeTrabajo(t)).label, href: `#/trabajos/${t.id}`, fecha: t.fecha_fin || t.fecha })),
+      ...turnosPorCobrar(c.id).map((a) => ({ ...a, titulo: `${tipoInfo(a.tipo).label} agendado`, href: `#/agenda/${a.id}`, futuro: a.fecha > today() }))
     ];
 
     mount(root, html`
@@ -103,7 +104,7 @@ export default async function clienteDetalle(root, ctx) {
 
       ${pendientes.length ? html`<section class="section"><div class="section-head"><h2 class="section-title">Pendiente de cobro</h2></div>
         <div class="list">${pendientes.sort(byDateAsc).map((x) => html`<a class="list-item" href="${x.href}">
-          <div class="li-main"><div class="li-title">${x.titulo}</div><div class="li-sub">${fdate(x.fecha)}</div></div>
+          <div class="li-main"><div class="li-title">${x.titulo}</div><div class="li-sub">${fdate(x.fecha)}${x.futuro ? ' · todavía no se hizo' : ''}</div></div>
           <span class="strong mono">${money(x.monto)}</span></a>`)}</div></section>` : ''}
 
       <section class="section">
@@ -152,11 +153,12 @@ export default async function clienteDetalle(root, ctx) {
   });
   on(root, 'click', '[data-action="pay-all"]', async () => {
     const id = ctx.params.id;
-    const ok = await confirmDialog({ title: 'Saldar deuda', message: `Se marcan como pagadas todas las visitas, ventas y trabajos pendientes (${money(saldoCliente(id))}).`, confirm: 'Saldar' });
+    const ok = await confirmDialog({ title: 'Saldar deuda', message: `Se marcan como pagadas todas las visitas, ventas, trabajos y turnos agendados pendientes (${money(saldoCliente(id))}).`, confirm: 'Saldar' });
     if (!ok) return;
     for (const v of all('visitas').filter((x) => x.cliente_id === id && x.estado_pago === 'pendiente')) await save('visitas', { ...v, estado_pago: 'pagado' });
     for (const v of all('ventas').filter((x) => x.cliente_id === id && x.estado_pago === 'pendiente')) await save('ventas', { ...v, estado_pago: 'pagado' });
     for (const t of trabajosDe(id).filter(porCobrar)) await guardarTrabajo(t.id, { fecha: t.fecha, estado_pago: 'pagado' });
+    for (const a of turnosPorCobrar(id)) await save('agenda', { ...a, estado_pago: 'pagado' });
     toast('Saldo cancelado');
   });
   on(root, 'click', '[data-action="delete"]', async () => {

@@ -24,7 +24,8 @@ export const DEFAULTS = {
   },
   // Valores que dependen de la etiqueta de tus productos: vacíos hasta que los cargues.
   calc: { shock_ppm: '', espera_floculante_h: '', espera_shock_h: '', espera_alguicida_h: '' },
-  agenda: { duracion: 45, hora_inicio: 7, hora_fin: 21, repetir_semanas: 12 },
+  // monto: costo que se propone al agendar una visita (se puede cambiar en cada turno).
+  agenda: { duracion: 45, hora_inicio: 7, hora_fin: 21, repetir_semanas: 12, monto: 35000 },
   // Google Calendar: avisos (minutos antes de cada visita) y si las visitas hechas quedan en el calendario.
   gcal: { recordatorios: [60], mostrar_hechas: true }
 };

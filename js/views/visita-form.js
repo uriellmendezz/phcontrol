@@ -42,6 +42,8 @@ export default async function visitaForm(root, ctx) {
     // La tarifa y el abono del cliente corresponden al mantenimiento, no a otros trabajos.
     if (!base.tipo && c?.tarifa_tipo === 'visita' && c.tarifa_monto !== '') base.monto = c.tarifa_monto;
     if (!base.tipo && c?.tarifa_tipo === 'abono') base.estado_pago = 'sin_cargo';
+    // El costo que se puso al agendar el turno tiene prioridad sobre la tarifa del cliente.
+    if (!esTrabajo(base.tipo) && agenda && agenda.monto !== '') { base.monto = agenda.monto; base.estado_pago = 'pagado'; }
     if (!base.pileta_id) { const ps = piletasDe(base.cliente_id); if (ps.length === 1) base.pileta_id = ps[0].id; }
   }
   const draft = await getDraft(draftKey);

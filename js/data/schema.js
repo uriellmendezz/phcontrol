@@ -18,7 +18,7 @@ export const ENTITIES = {
   },
   agenda: {
     sheet: 'Agenda',
-    fields: { cliente_id: 's', pileta_id: 's', serie_id: 's', visita_id: 's', tipo: 's', trabajo_id: 's', fecha: 'd', hora: 't', duracion: 'n', recurrencia: 's', estado: 's', notas: 's' }
+    fields: { cliente_id: 's', pileta_id: 's', serie_id: 's', visita_id: 's', tipo: 's', trabajo_id: 's', fecha: 'd', hora: 't', duracion: 'n', recurrencia: 's', estado: 's', notas: 's', monto: 'n', estado_pago: 's' }
   },
   trabajos: {
     sheet: 'Trabajos',

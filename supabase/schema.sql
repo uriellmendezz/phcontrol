@@ -156,10 +156,14 @@ create table if not exists public.agenda (
   recurrencia text not null default '',
   estado text not null default '',
   notas text not null default '',
+  monto numeric,
+  estado_pago text not null default '',
   constraint agenda_tipo_ck check (tipo in ('vaciado', 'agua_verde', 'inspeccion', 'quimicos', '')),
   constraint agenda_recurrencia_ck check (recurrencia in ('unica', 'semanal', 'quincenal', 'mensual', '')),
   constraint agenda_estado_ck check (estado in ('pendiente', 'hecha', 'cancelada', 'reprogramada', '')),
-  constraint agenda_duracion_ck check (duracion is null or duracion between 5 and 600)
+  constraint agenda_duracion_ck check (duracion is null or duracion between 5 and 600),
+  constraint agenda_monto_ck check (monto is null or monto >= 0),
+  constraint agenda_estado_pago_ck check (estado_pago in ('pendiente', 'pagado', ''))
 );
 create index if not exists agenda_servidor_en_idx on public.agenda (servidor_en, id);
 drop trigger if exists phc_ultimo_gana on public.agenda;
@@ -349,3 +353,12 @@ alter table public.clientes add column if not exists enchufe_ubicacion text not 
 -- Las reposiciones de stock quedan con los dos vacíos.
 alter table public.compras add column if not exists visita_id text not null default '';
 alter table public.compras add column if not exists trabajo_id text not null default '';
+
+-- Agenda: costo del turno y si ya lo pagaron. Un turno con costo cuenta como saldo pendiente
+-- desde que se agenda (de una serie, solo los vencidos y el próximo) hasta que se registra la visita.
+alter table public.agenda add column if not exists monto numeric;
+alter table public.agenda add column if not exists estado_pago text not null default '';
+alter table public.agenda drop constraint if exists agenda_monto_ck;
+alter table public.agenda add constraint agenda_monto_ck check (monto is null or monto >= 0);
+alter table public.agenda drop constraint if exists agenda_estado_pago_ck;
+alter table public.agenda add constraint agenda_estado_pago_ck check (estado_pago in ('pendiente', 'pagado', ''));

@@ -1,7 +1,7 @@
 import { html, mount, on, debounce } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { pageHead, emptyState, rangeStatus } from '../ui/components.js';
-import { all, get, clientes, byDateDesc } from '../data/store.js';
+import { all, get, clientes, byDateDesc, byDateAsc, turnosPorCobrar } from '../data/store.js';
 import { settings } from '../data/settings.js';
 import { fdate, fullName, money, num, monthTitle } from '../util/format.js';
 import { TIPOS, tipoCorto, porCobrar, estadoTrabajo, esTrabajo, tipoDeTrabajo, etiquetaVisita } from '../domain/trabajos.js';
@@ -35,6 +35,25 @@ export default async function visitas(root, ctx) {
       .sort(byDateDesc);
   }
 
+  /** Turnos agendados con costo que todavía no se registraron: se muestran entre los pendientes de cobro. */
+  function listTurnos() {
+    if (f.pago !== 'pendiente' || esTrabajo(f.tipo)) return [];
+    return turnosPorCobrar(f.cliente || undefined)
+      .filter((a) => !f.desde || a.fecha >= f.desde)
+      .filter((a) => !f.hasta || a.fecha <= f.hasta)
+      .filter((a) => !f.tipo || (a.tipo || 'mantenimiento') === f.tipo)
+      .sort(byDateAsc);
+  }
+
+  function turnosBlock(turnos) {
+    if (!turnos.length) return '';
+    return html`<h3 class="list-month">Agendadas sin registrar · ${money(turnos.reduce((s, a) => s + (Number(a.monto) || 0), 0))}</h3>
+      <div class="list" style="margin-bottom:16px">${turnos.map((a) => html`<a class="list-item" href="#/agenda/${a.id}">
+        <div class="li-main"><div class="li-title">${fullName(get('clientes', a.cliente_id))}</div><div class="li-sub">${tipoCorto(a.tipo)} · ${fdate(a.fecha)}${a.hora ? ` · ${a.hora}` : ''}</div></div>
+        <div class="right"><div class="strong mono">${money(a.monto)}</div><span class="badge info">Agendada</span></div>
+      </a>`)}</div>`;
+  }
+
   function trabajosBlock(trabajos) {
     if (!trabajos.length) return '';
     return html`<h3 class="list-month">Trabajos · ${money(trabajos.reduce((s, t) => s + (Number(t.monto) || 0), 0))}</h3>
@@ -49,14 +68,16 @@ export default async function visitas(root, ctx) {
     const rangos = settings().rangos;
     const box = root.querySelector('#vis-list');
     const trabajos = listTrabajos();
+    const turnos = listTurnos();
     if (!items.length) {
-      mount(box, trabajos.length ? trabajosBlock(trabajos) : emptyState({ ic: 'tube', title: 'No hay visitas', text: Object.values(f).some(Boolean) ? 'Probá cambiando los filtros.' : 'Registrá tu primera visita.', action: { label: 'Registrar visita', href: '#/visitas/nueva', icon: 'plus' } }));
+      mount(box, trabajos.length || turnos.length ? html`${trabajosBlock(trabajos)}${turnosBlock(turnos)}` : emptyState({ ic: 'tube', title: 'No hay visitas', text: Object.values(f).some(Boolean) ? 'Probá cambiando los filtros.' : 'Registrá tu primera visita.', action: { label: 'Registrar visita', href: '#/visitas/nueva', icon: 'plus' } }));
       return;
     }
     const total = items.reduce((s, v) => s + (Number(v.monto) || 0), 0);
     let lastMonth = '';
     mount(box, html`
       ${trabajosBlock(trabajos)}
+      ${turnosBlock(turnos)}
       <p class="small muted" style="margin-bottom:8px">${items.length} visita${items.length > 1 ? 's' : ''} · ${money(total)}</p>
       <div class="list">${items.map((v) => {
         const m = v.fecha.slice(0, 7);
@@ -117,5 +138,5 @@ export default async function visitas(root, ctx) {
     renderList();
   });
   renderList();
-  ctx.onChange(renderList, ['visitas', 'clientes', 'trabajos', '*']);
+  ctx.onChange(renderList, ['visitas', 'clientes', 'trabajos', 'agenda', '*']);
 }

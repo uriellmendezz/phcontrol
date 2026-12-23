@@ -7,7 +7,7 @@ import { getDraft, saveDraft, clearDraft } from '../data/drafts.js';
 import { confirmDialog, sheet } from '../ui/modal.js';
 import { toast } from '../ui/toast.js';
 import { navigate } from '../router.js';
-import { today, nowTime, addDays, seasonOf, fdate, longDate, fullName, timeToMin, minToTime, parseNum, capFirst } from '../util/format.js';
+import { today, nowTime, addDays, seasonOf, fdate, longDate, fullName, timeToMin, minToTime, parseNum, capFirst, money } from '../util/format.js';
 import { ESTADOS, RECURRENCIAS, overlaps, createSeries, createDias, updateOccurrence, seriesDates, label } from '../domain/agenda.js';
 import { tipoInfo, guardarTrabajo, esTrabajo, tipoDeTrabajo, parteDe, etiquetaVisita } from '../domain/trabajos.js';
 import { tipoField, trabajoFields, bindTrabajoFields, readMontoTrabajo } from '../ui/trabajo-fields.js';
@@ -37,10 +37,13 @@ export default async function agendaForm(root, ctx) {
   })();
   const trabajo = !item && ctx.query.trabajo ? get('trabajos', ctx.query.trabajo) : null;
   const tipoTrabajo = trabajo ? tipoDeTrabajo(trabajo) : '';
-  const base = item ? { cada: '1', ...item, hasta: '' } : {
+  // Costo del turno (no aplica a vaciado ni agua verde: esos se cobran en el trabajo).
+  const costoInicial = item ? item.monto : cfg.agenda.monto;
+  const base = item ? { cada: '1', ...item, hasta: '', monto: costoInicial === '' ? '' : String(costoInicial), pagado: item.estado_pago === 'pagado' } : {
     cliente_id: trabajo?.cliente_id || ctx.query.cliente || '', pileta_id: trabajo?.pileta_id || '', fecha: fecha0, hora: ctx.query.hora || nextHour,
     tipo: tipoTrabajo, trabajo_id: trabajo?.id || '', dias: '1', cada: '1',
-    duracion: trabajo ? tipoInfo(tipoTrabajo).duracion : cfg.agenda.duracion, recurrencia: 'unica', hasta: defaultHasta, notas: ''
+    duracion: trabajo ? tipoInfo(tipoTrabajo).duracion : cfg.agenda.duracion, recurrencia: 'unica', hasta: defaultHasta, notas: '',
+    monto: costoInicial === '' ? '' : String(costoInicial), pagado: false
   };
   if (!item && base.cliente_id && !base.pileta_id) { const ps = piletasDe(base.cliente_id); if (ps.length === 1) base.pileta_id = ps[0].id; }
   const draft = await getDraft(draftKey);
@@ -59,10 +62,11 @@ export default async function agendaForm(root, ctx) {
         <div class="row-between"><p class="card-title">${fullName(c)}</p><span class="badge ${st.badge}">${st.label}</span></div>
         <p class="card-sub">${c?.direccion || 'Sin dirección'}${item.serie_id && !esTrabajo(item.tipo) ? ` · ${RECURRENCIAS[item.recurrencia] || ''}` : ''}</p>
         <p style="margin-top:6px"><span class="badge ${esTrabajo(item.tipo) ? 'warn' : ''}">${tipoInfo(item.tipo).label}</span>${numeroVisita ? html` <span class="badge info">${numeroVisita}</span>` : ''}</p>
+        ${!esTrabajo(item.tipo) && Number(item.monto) > 0 ? html`<p class="small" style="margin-top:6px">Costo ${money(item.monto)} · ${item.visita_id ? 'el cobro está en el registro de la visita' : item.estado_pago === 'pagado' ? html`<span class="badge ok">Pagado</span>` : item.estado === 'cancelada' ? 'no se cobra (cancelada)' : html`<span class="badge danger">Pendiente de cobro</span>`}</p>` : ''}
         ${esTrabajo(item.tipo) && get('trabajos', item.trabajo_id) ? html`<p style="margin-top:6px"><a class="section-link" href="#/trabajos/${item.trabajo_id}">Ver el trabajo completo →</a></p>` : ''}
         ${quickActions(c, { waText: `Hola ${c?.nombre || ''}! Te confirmo la visita del ${fdate(item.fecha)} a las ${item.hora} h.` })}
         <div class="btn-row" style="margin-top:12px">
-          ${item.estado !== 'hecha' ? html`<a class="btn btn-sm" href="#/visitas/nueva?agenda=${item.id}">${icon('check')}Registrar visita</a>` : item.visita_id ? html`<a class="btn btn-sm btn-ghost" href="#/visitas/${item.visita_id}">Ver registro</a>` : ''}
+          ${item.visita_id ? html`<a class="btn btn-sm btn-ghost" href="#/visitas/${item.visita_id}">Ver registro</a>` : html`<a class="btn btn-sm" href="#/visitas/nueva?agenda=${item.id}">${icon('check')}Registrar visita</a>`}
           ${item.estado !== 'hecha' ? html`<button class="btn btn-sm btn-ghost" type="button" data-action="done">Marcar hecha</button>` : ''}
           ${item.estado !== 'cancelada' && item.estado !== 'hecha' ? html`<button class="btn btn-sm btn-danger" type="button" data-action="cancel">Cancelar</button>` : ''}
         </div>
@@ -74,6 +78,9 @@ export default async function agendaForm(root, ctx) {
       <div class="field"><label for="pileta">Pileta</label><select class="select" id="pileta" name="pileta_id">${piletaOptions(init.cliente_id, init.pileta_id)}</select></div>
       ${tipoField()}
       ${trabajoFields()}
+      <div class="field" id="costo-field"><label for="costo">Costo de la visita</label><div class="input-suffix"><input class="input" id="costo" name="monto" inputmode="decimal" placeholder="0" autocomplete="off"><span>$</span></div>
+        <p class="field-hint" id="costo-hint"></p>
+        <label class="check" style="margin-top:8px"><input type="checkbox" name="pagado"> Ya me la pagaron</label></div>
       <div class="grid-2">
         <div class="field"><label for="fecha">Fecha *</label><input class="input" type="date" id="fecha" name="fecha" required></div>
         <div class="field"><label for="hora">Hora *</label><input class="input" type="time" id="hora" name="hora" required step="300"></div>
@@ -89,7 +96,7 @@ export default async function agendaForm(root, ctx) {
           <div class="segmented" role="radiogroup">
             <label class="seg-radio"><input type="radio" name="scope" value="una" checked> Solo esta</label>
             <label class="seg-radio"><input type="radio" name="scope" value="serie"> Esta y las siguientes</label>
-          </div><p class="field-hint">La fecha nueva se aplica solo a esta visita; hora, duración y notas, a las que elijas.</p></div>` : '')
+          </div><p class="field-hint">La fecha nueva se aplica solo a esta visita; hora, duración, costo y notas, a las que elijas.</p></div>` : '')
       : html`
         <div class="field" id="dias-field"><label for="dias" id="dias-label">¿Cuántos días seguidos?</label><input class="input" id="dias" name="dias" inputmode="numeric" autocomplete="off">
           <p class="field-hint" id="dias-hint"></p></div>
@@ -139,6 +146,14 @@ export default async function agendaForm(root, ctx) {
   function check() {
     const d = formData(form);
     const box = root.querySelector('#overlap');
+    const conTrabajo = esTrabajo(d.tipo);
+    root.querySelector('#costo-field').hidden = conTrabajo;
+    if (!conTrabajo) {
+      const serie = item ? !!item.serie_id : d.recurrencia !== 'unica';
+      root.querySelector('#costo-hint').textContent = serie
+        ? 'Cuenta como saldo pendiente hasta que registres la visita. En una serie se suma la próxima visita y las que ya pasaron, no todas las futuras.'
+        : 'Cuenta como saldo pendiente del cliente desde ahora hasta que registres la visita.';
+    }
     if (!item) {
       const vaciado = esTrabajo(d.tipo);
       const rec = vaciado ? 'unica' : d.recurrencia;
@@ -187,6 +202,10 @@ export default async function agendaForm(root, ctx) {
     if (dur === '' || Number.isNaN(dur) || dur < 5 || dur > 600) errors.duracion = 'Entre 5 y 600 minutos.';
     const vaciado = esTrabajo(d.tipo);
     const monto = vaciado ? readMontoTrabajo(d, errors) : '';
+    const costo = vaciado ? '' : parseNum(d.monto);
+    if (Number.isNaN(costo) || costo < 0) errors.monto = 'Monto inválido.';
+    else if (d.pagado && !vaciado && costo === '') errors.monto = 'Cargá el costo para marcarla como pagada.';
+    const cobro = { monto: costo, estado_pago: vaciado || costo === '' ? '' : d.pagado ? 'pagado' : 'pendiente' };
     const dias = Number(d.dias || 1);
     const cada = d.tipo === 'agua_verde' ? Number(d.cada || 1) : 1;
     if (!item && vaciado && !(Number.isInteger(dias) && dias >= 1 && dias <= 30)) errors.dias = d.tipo === 'agua_verde' ? 'Entre 1 y 30 visitas.' : 'Entre 1 y 30 días.';
@@ -210,7 +229,7 @@ export default async function agendaForm(root, ctx) {
       };
       if (item) {
         const moved = d.fecha !== item.fecha || d.hora !== item.hora;
-        const patch = { ...(await datosTrabajo(item.cliente_id)), pileta_id: d.pileta_id, fecha: d.fecha, hora: d.hora, duracion: dur, notas: d.notas };
+        const patch = { ...(await datosTrabajo(item.cliente_id)), pileta_id: d.pileta_id, fecha: d.fecha, hora: d.hora, duracion: dur, notas: d.notas, ...cobro };
         if (moved && item.estado === 'pendiente') patch.estado = 'reprogramada';
         if (moved && item.estado === 'cancelada') patch.estado = 'reprogramada';
         await updateOccurrence(item, patch, d.scope || 'una');
@@ -218,7 +237,7 @@ export default async function agendaForm(root, ctx) {
       } else {
         const nuevo = isNewClientRef(d.cliente_id);
         const clienteId = await ensureCliente(d.cliente_id, 'la agenda');
-        const data = { ...(await datosTrabajo(clienteId)), cliente_id: clienteId, pileta_id: d.pileta_id, fecha: d.fecha, hora: d.hora, duracion: dur, recurrencia: d.recurrencia, notas: d.notas };
+        const data = { ...(await datosTrabajo(clienteId)), cliente_id: clienteId, pileta_id: d.pileta_id, fecha: d.fecha, hora: d.hora, duracion: dur, recurrencia: d.recurrencia, notas: d.notas, ...cobro };
         const created = vaciado ? await createDias(data, dias, cada) : await createSeries(data, d.recurrencia === 'unica' ? '' : d.hasta);
         toast((created.length > 1 ? `${created.length} visitas agendadas` : 'Visita agendada') + (nuevo ? '. El cliente quedó como borrador en Clientes.' : ''), { duration: nuevo ? 5000 : 3200 });
       }
