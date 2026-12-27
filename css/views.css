@@ -78,6 +78,8 @@
 .seg-radio:has(input:focus-visible) { outline: 3px solid var(--accent-strong); }
 
 /* ---------- Clientes ---------- */
+.house-cover { margin: var(--sp-4) 0 0; }
+.house-cover img { display: block; width: 100%; aspect-ratio: 16 / 9; max-height: 280px; object-fit: cover; border-radius: var(--radius-lg); background: var(--surface-2); }
 .client-head { display: flex; gap: var(--sp-4); align-items: center; margin: var(--sp-4) 0 var(--sp-2); }
 .avatar-lg { width: 64px; height: 64px; border-radius: 20px; font-size: var(--fs-lg); background: var(--brand-grade); color: var(--brand-navy); }
 .card.pool-card { display: flex; gap: var(--sp-4); align-items: flex-start; }

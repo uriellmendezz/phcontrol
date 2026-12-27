@@ -33,6 +33,7 @@ export default async function clienteDetalle(root, ctx) {
     ];
 
     mount(root, html`
+      ${c.casa_foto ? html`<figure class="house-cover"><img data-photo="${c.casa_foto}" alt="Casa de ${fullName(c)}" class="img-ph"></figure>` : ''}
       <div class="client-head">
         <span class="avatar avatar-lg">${initials(fullName(c))}</span>
         <div class="grow">

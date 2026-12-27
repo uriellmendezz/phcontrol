@@ -38,6 +38,7 @@ export default async function clienteForm(root, ctx) {
       <p class="fieldset-title">Dirección y ubicación</p>
       <div class="field"><label for="dir">Dirección</label><input class="input" id="dir" name="direccion" placeholder="Calle y número" autocomplete="off"></div>
       <div class="field"><label for="barrio">Barrio / ciudad</label><input class="input" id="barrio" name="barrio" placeholder="Argüello, Villa Belgrano…" autocomplete="off"></div>
+      ${photoField('casa_foto', 'Foto de la casa (fachada, para reconocerla al llegar)', init.casa_foto || '')}
       <div class="card card-soft stack">
         <div class="row-between"><span class="label">Ubicación</span><span class="small mono" id="coords"></span></div>
         <input type="hidden" name="lat"><input type="hidden" name="lng"><input type="hidden" name="maps_url">
@@ -146,7 +147,8 @@ export default async function clienteForm(root, ctx) {
         nombre: d.nombre, apellido: d.apellido, telefono: d.telefono, email: d.email,
         direccion: d.direccion, barrio: d.barrio, lat: d.lat, lng: d.lng, maps_url: d.maps_url,
         tarifa_tipo: d.tarifa_tipo, tarifa_monto: tm, estado: d.estado, notas: d.notas,
-        enchufe_foto: d.enchufe_foto || '', enchufe_ubicacion: d.enchufe_ubicacion
+        enchufe_foto: d.enchufe_foto || '', enchufe_ubicacion: d.enchufe_ubicacion,
+        casa_foto: d.casa_foto || ''
       });
       if (pileta && (piletaTieneDatos(pileta) || d.p_foto)) {
         await save('piletas', { ...pileta, cliente_id: rec.id, foto: d.p_foto, nombre: pileta.nombre || 'Pileta principal' });

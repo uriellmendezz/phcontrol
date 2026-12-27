@@ -45,6 +45,7 @@ create table if not exists public.clientes (
   estado text not null default '',
   enchufe_foto text not null default '',
   enchufe_ubicacion text not null default '',
+  casa_foto text not null default '',
   constraint clientes_tarifa_tipo_ck check (tarifa_tipo in ('visita', 'abono', '')),
   constraint clientes_estado_ck check (estado in ('activo', 'inactivo', 'borrador', '')),
   constraint clientes_lat_ck check (lat is null or lat between -90 and 90),
@@ -348,6 +349,9 @@ alter table public.agenda add constraint agenda_tipo_ck check (tipo in ('vaciado
 -- Clientes: foto del enchufe a usar y dónde está en la casa.
 alter table public.clientes add column if not exists enchufe_foto text not null default '';
 alter table public.clientes add column if not exists enchufe_ubicacion text not null default '';
+
+-- Clientes: foto de la casa (fachada), para reconocerla al llegar.
+alter table public.clientes add column if not exists casa_foto text not null default '';
 
 -- Compras: las hechas para una visita de mantenimiento o para un trabajo (vaciado, agua verde).
 -- Las reposiciones de stock quedan con los dos vacíos.
