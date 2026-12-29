@@ -1,6 +1,6 @@
 import { html, mount, on, scroller } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
-import { quickActions } from '../ui/components.js';
+import { quickActions, autoria } from '../ui/components.js';
 import { all, get } from '../data/store.js';
 import { settings } from '../data/settings.js';
 import { sheet } from '../ui/modal.js';
@@ -213,6 +213,7 @@ export default async function calendario(root, ctx) {
       content: html`
         <p class="muted">${capFirst(longDate(a.fecha))} · ${a.hora} h · ${a.duracion || '?'} min</p>
         <p style="margin-top:6px"><span class="badge ${esTrabajo(a.tipo) ? 'warn' : ''}">${tipoInfo(a.tipo).label}</span> ${esTrabajo(a.tipo) && etiquetaVisita(a.trabajo_id, { kind: 'agenda', id: a.id, visita_id: a.visita_id }) ? html`<span class="badge info">${etiquetaVisita(a.trabajo_id, { kind: 'agenda', id: a.id, visita_id: a.visita_id })}</span> ` : ''}<span class="badge ${st.badge}">${st.label}</span> ${a.serie_id && !esTrabajo(a.tipo) ? html`<span class="badge">${icon('repeat')} ${RECURRENCIAS[a.recurrencia]}</span>` : ''}</p>
+        <div style="margin-top:6px">${autoria(a, 'Agendado')}</div>
         ${esTrabajo(a.tipo) && get('trabajos', a.trabajo_id) ? html`<p style="margin-top:6px"><a class="section-link" href="#/trabajos/${a.trabajo_id}">Ver el trabajo completo →</a></p>` : ''}
         ${c?.direccion ? html`<p class="small" style="margin-top:10px">${c.direccion}${c.barrio ? `, ${c.barrio}` : ''}</p>` : ''}
         ${a.notas ? html`<p class="small muted" style="margin-top:6px;white-space:pre-wrap">${a.notas}</p>` : ''}
