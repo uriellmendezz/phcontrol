@@ -67,6 +67,16 @@ phcontrol/
 1. **Authentication → Users → Add user → Create new user**: tu email y una contraseña (marcá *Auto Confirm User*).
 2. **Authentication → Sign In / Providers → Email** (o *Settings*): desactivá **Allow new users to sign up**. Así nadie más puede crear cuentas.
 
+**Más de una persona.** Cada uno tiene su usuario y la app registra quién crea y quién edita cada cosa
+(columnas `creado_por` y `actualizado_por`, se ven en cada turno, visita o trabajo y en **Más → Actividad**).
+El nombre que se muestra sale del usuario de Supabase (`user_metadata.nombre`). Con el `.env` cargado:
+```
+node scripts/usuario.mjs crear email@ejemplo.com Franco     # crea el usuario y muestra una contraseña al azar
+node scripts/usuario.mjs nombre tu@email.com Uriel          # le pone nombre a un usuario que ya existe
+node scripts/usuario.mjs listar
+```
+Antes de publicar la versión con usuarios, corré de nuevo `supabase/schema.sql` (agrega esas columnas).
+
 ### 2.4 Conectar la app
 1. **Project Settings → API**: copiá **Project URL** y la clave **anon / public**.
 2. Pegalas en `js/config.js` (`SUPABASE_URL`, `SUPABASE_ANON_KEY`). No son secretas: los datos los protege RLS.

@@ -1,7 +1,7 @@
 /** Ficha de un trabajo (vaciado, agua verde): precio, cobro, estado y las visitas que lleva. */
 import { html, mount, on, formData, showErrors } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
-import { errorState, quickActions } from '../ui/components.js';
+import { errorState, quickActions, autoria } from '../ui/components.js';
 import { get, getRaw } from '../data/store.js';
 import { confirmDialog } from '../ui/modal.js';
 import { toast } from '../ui/toast.js';
@@ -31,6 +31,7 @@ export default async function trabajoDetalle(root, ctx) {
         <p class="page-sub" style="margin:0 0 4px">${tipoInfo(tipo).label} · desde el ${fdate(t.fecha)}${terminado ? ` hasta el ${fdate(t.fecha_fin)}` : ''}</p>
         <h1 class="page-title">${c ? html`<a href="#/clientes/${t.cliente_id}" style="color:inherit;text-decoration:none">${fullName(c)}</a>` : fullName(c)}</h1>
         <p class="page-sub">${p ? `${p.nombre || 'Pileta'}${p.m3 !== '' ? ` · ${num(p.m3)} m³` : ''}` : ''}</p>
+        <div style="margin-top:6px">${autoria(t, 'Iniciado')}</div>
       </div></div>
 
       <div class="card stack">

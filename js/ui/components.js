@@ -1,12 +1,24 @@
 import { html, esc, on, safeUrl } from './dom.js';
 import { icon } from './icons.js';
 import { clientes, piletasDe } from '../data/store.js';
-import { fullName, mapsHref, telHref, waNumber, num } from '../util/format.js';
+import { fullName, mapsHref, telHref, waNumber, num, fdatetime } from '../util/format.js';
 import { compress, storeLocal, photoUrl } from '../data/photos.js';
 import { toast } from './toast.js';
 
 export function pageHead(title, sub = '', action = '') {
   return html`<div class="page-head"><div class="grow"><h1 class="page-title">${title}</h1>${sub ? html`<p class="page-sub">${sub}</p>` : ''}</div>${action}</div>`;
+}
+
+/**
+ * "Agendado por Franco el 29/12/2026 14:05 · Editado por Uriel el …". Vacío si el registro no tiene autor
+ * (los cargados antes de que hubiera varios usuarios). `verbo` es el participio de la creación.
+ */
+export function autoria(rec, verbo = 'Creado') {
+  if (!rec) return '';
+  const partes = [];
+  if (rec.creado_por) partes.push(`${verbo} por ${rec.creado_por} el ${fdatetime(rec.creado_en)}`);
+  if (rec.actualizado_por && rec.actualizado_en !== rec.creado_en) partes.push(`Editado por ${rec.actualizado_por} el ${fdatetime(rec.actualizado_en)}`);
+  return partes.length ? html`<p class="xsmall muted autoria">${icon('users')} ${partes.join(' · ')}</p>` : '';
 }
 
 export function skeletonList(n = 4) {

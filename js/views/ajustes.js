@@ -5,6 +5,7 @@ import { settings, saveSettings, DEFAULTS } from '../data/settings.js';
 import { getConnection, isConfigured, logout, syncGoogleCalendar } from '../data/api.js';
 import { getStatus, syncNow, fullResync, getQueue, discardFailed, refreshPending } from '../data/sync.js';
 import { bus, getRaw } from '../data/store.js';
+import { usuarioActual } from '../data/supabase.js';
 import { ENTITIES } from '../data/schema.js';
 import { idb } from '../data/db.js';
 import { exportFiles, downloadFile } from '../util/csv.js';
@@ -38,7 +39,7 @@ export default async function ajustes(root, ctx) {
     <section class="card stack" aria-labelledby="h-con">
       <h2 class="section-title" id="h-con">Cuenta y sincronización</h2>
       <div class="row-between">
-        <div><p class="strong">${conn.usuario ? `Conectado como ${conn.usuario}` : 'Sin sesión'}</p>
+        <div><p class="strong">${conn.usuario ? `Conectado como ${usuarioActual()} (${conn.usuario})` : 'Sin sesión'}</p>
           <p class="small muted">Tus datos se guardan en tu base de datos de Supabase y se sincronizan entre tus dispositivos.</p></div>
         ${conn.usuario ? html`<button class="btn btn-sm btn-danger" type="button" data-action="logout">Cerrar sesión</button>` : ''}
       </div>

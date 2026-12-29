@@ -41,3 +41,16 @@ export function storedSession() {
     return s?.refresh_token ? s : null;
   } catch { return null; }
 }
+
+/**
+ * Nombre de quien usa este dispositivo, para registrar quién hizo cada cambio.
+ * Sale del nombre guardado en su usuario de Supabase (user_metadata.nombre); si no tiene, del email.
+ */
+export function usuarioActual() {
+  const u = storedSession()?.user;
+  if (!u) return '';
+  const nombre = String(u.user_metadata?.nombre || '').trim();
+  if (nombre) return nombre;
+  const local = String(u.email || '').split('@')[0].split(/[._+-]/)[0];
+  return local ? local[0].toUpperCase() + local.slice(1) : '';
+}

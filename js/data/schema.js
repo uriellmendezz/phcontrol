@@ -42,7 +42,10 @@ export const ENTITIES = {
   }
 };
 
-export const META_FIELDS = ['id', 'creado_en', 'actualizado_en', 'servidor_en', 'eliminado'];
+// Quién creó y quién modificó por última vez cada registro (nombre del usuario). Van en todas las tablas.
+for (const def of Object.values(ENTITIES)) Object.assign(def.fields, { creado_por: 's', actualizado_por: 's' });
+
+export const META_FIELDS =['id', 'creado_en', 'actualizado_en', 'servidor_en', 'eliminado'];
 export const SHEET_TO_ENTITY = Object.fromEntries(Object.entries(ENTITIES).map(([k, v]) => [v.sheet, k]));
 
 /** Normaliza un registro (por ejemplo, el que viene del servidor o de una hoja vieja, donde todo es texto). */

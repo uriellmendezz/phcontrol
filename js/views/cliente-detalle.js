@@ -1,6 +1,6 @@
 import { html, mount, on, initials } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
-import { quickActions, errorState, rangeStatus, emptyState } from '../ui/components.js';
+import { quickActions, errorState, rangeStatus, emptyState, autoria } from '../ui/components.js';
 import { get, piletasDe, visitasDe, saldoCliente, turnosPorCobrar, all, save, remove, byDateAsc } from '../data/store.js';
 import { settings } from '../data/settings.js';
 import { hydratePhotos } from '../data/photos.js';
@@ -43,6 +43,7 @@ export default async function clienteDetalle(root, ctx) {
             ${c.tarifa_monto !== '' ? html`<span class="badge">${c.tarifa_tipo === 'abono' ? 'Abono' : 'Por visita'} ${money(c.tarifa_monto)}</span>` : ''}</p>
         </div>
       </div>
+      ${autoria(c, 'Cargado')}
       ${quickActions(c)}
       ${c.estado === 'borrador' ? html`<a class="alert warn alert-link" href="#/clientes/${c.id}/editar" style="margin-top:12px">${icon('edit')}<div class="grow"><p class="alert-title">Cliente en borrador</p><p>Faltan sus datos (teléfono, dirección, pileta). Tocá para completarlos.</p></div>${icon('chevron', 'li-chevron')}</a>` : ''}
 

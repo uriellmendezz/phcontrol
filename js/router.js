@@ -31,6 +31,7 @@ const ROUTES = [
   ['/ventas/nueva', 'venta-form'],
   ['/teorico', 'teorico'],
   ['/teorico/:id', 'teorico-articulo'],
+  ['/actividad', 'actividad'],
   ['/ajustes', 'ajustes'],
   ['/mas', 'mas']
 ];
@@ -41,7 +42,7 @@ const TABS = [
   { href: '#/calendario', label: 'Agenda', ic: 'calendar', match: ['calendario', 'agenda'] },
   { href: '#/visitas/nueva', label: 'Registrar', ic: 'plus', match: ['visitas/nueva'], main: true },
   { href: '#/clientes', label: 'Clientes', ic: 'users', match: ['clientes', 'piletas', 'mapa'] },
-  { href: '#/mas', label: 'Más', ic: 'more', match: ['mas', 'visitas', 'trabajos', 'calculadora', 'stock', 'ventas', 'teorico', 'ajustes'], more: true }
+  { href: '#/mas', label: 'Más', ic: 'more', match: ['mas', 'visitas', 'trabajos', 'calculadora', 'stock', 'ventas', 'teorico', 'actividad', 'ajustes'], more: true }
 ];
 /** Accesos extra del menú lateral en PC (en el celular están en "Más"). */
 const DESK_TABS = [
@@ -50,6 +51,7 @@ const DESK_TABS = [
   { href: '#/calculadora', label: 'Calculadora', ic: 'calc', match: ['calculadora'] },
   { href: '#/stock', label: 'Stock y ventas', ic: 'box', match: ['stock', 'ventas'] },
   { href: '#/teorico', label: 'Teórico', ic: 'book', match: ['teorico'] },
+  { href: '#/actividad', label: 'Actividad', ic: 'users', match: ['actividad'] },
   { href: '#/ajustes', label: 'Ajustes', ic: 'settings', match: ['ajustes'] }
 ];
 

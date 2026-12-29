@@ -1,6 +1,6 @@
 import { html, mount, on, formData, fillForm, showErrors } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
-import { pageHead, errorState } from '../ui/components.js';
+import { pageHead, errorState, autoria } from '../ui/components.js';
 import { get, save, remove } from '../data/store.js';
 import { confirmDialog } from '../ui/modal.js';
 import { toast } from '../ui/toast.js';
@@ -19,6 +19,7 @@ export default async function stockForm(root, ctx) {
 
   mount(root, html`
     ${pageHead(existing ? 'Editar producto' : 'Nuevo producto')}
+    ${existing ? autoria(existing, 'Cargado') : ''}
     <form class="form" id="sf" novalidate>
       <div class="field"><label for="tipo">Tipo</label><select class="select" id="tipo" name="tipo">${Object.entries(TIPOS).map(([k, t]) => html`<option value="${k}">${t.label}</option>`)}</select></div>
       <div class="field"><label for="producto">Nombre / marca *</label><input class="input" id="producto" name="producto" autocomplete="off"></div>

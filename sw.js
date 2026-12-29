@@ -6,7 +6,7 @@
  * - Supabase (datos, sesión, fotos, Realtime): nunca se cachea (los datos viven en IndexedDB).
  * Al publicar cambios, subí VERSION para que los iPhones reciban la actualización.
  */
-const VERSION = 'v3.4.0';
+const VERSION = 'v3.5.0';
 // El prefijo "phcontrol-" es histórico: se mantiene para que la limpieza borre las cachés viejas.
 const SHELL = `phcontrol-shell-${VERSION}`;
 const RUNTIME = 'phcontrol-runtime';
@@ -70,6 +70,7 @@ const ASSETS = [
   './js/views/venta-form.js',
   './js/views/teorico.js',
   './js/views/teorico-articulo.js',
+  './js/views/actividad.js',
   './js/views/ajustes.js',
   './js/views/mas.js',
   './js/views/mapa.js',

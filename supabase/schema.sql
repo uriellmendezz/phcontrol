@@ -366,3 +366,15 @@ alter table public.agenda drop constraint if exists agenda_monto_ck;
 alter table public.agenda add constraint agenda_monto_ck check (monto is null or monto >= 0);
 alter table public.agenda drop constraint if exists agenda_estado_pago_ck;
 alter table public.agenda add constraint agenda_estado_pago_ck check (estado_pago in ('pendiente', 'pagado', ''));
+
+-- Varios usuarios: quién creó y quién modificó por última vez cada registro (el nombre del usuario,
+-- que sale de user_metadata.nombre). Correlo ANTES de publicar la versión de la app que los usa.
+do $autor$
+declare t text;
+begin
+  foreach t in array array['clientes', 'piletas', 'visitas', 'agenda', 'trabajos', 'stock', 'ventas', 'compras', 'config'] loop
+    execute format('alter table public.%I add column if not exists creado_por text not null default %L', t, '');
+    execute format('alter table public.%I add column if not exists actualizado_por text not null default %L', t, '');
+  end loop;
+end
+$autor$;

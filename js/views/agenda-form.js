@@ -1,6 +1,6 @@
 import { html, mount, on, debounce, formData, fillForm, showErrors } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
-import { pageHead, clientPicker, bindClientPicker, piletaOptions, quickActions, errorState, isNewClientRef } from '../ui/components.js';
+import { pageHead, clientPicker, bindClientPicker, piletaOptions, quickActions, errorState, isNewClientRef, autoria } from '../ui/components.js';
 import { get, piletasDe, remove, ensureCliente } from '../data/store.js';
 import { settings } from '../data/settings.js';
 import { getDraft, saveDraft, clearDraft } from '../data/drafts.js';
@@ -64,6 +64,7 @@ export default async function agendaForm(root, ctx) {
         <p style="margin-top:6px"><span class="badge ${esTrabajo(item.tipo) ? 'warn' : ''}">${tipoInfo(item.tipo).label}</span>${numeroVisita ? html` <span class="badge info">${numeroVisita}</span>` : ''}</p>
         ${!esTrabajo(item.tipo) && Number(item.monto) > 0 ? html`<p class="small" style="margin-top:6px">Costo ${money(item.monto)} · ${item.visita_id ? 'el cobro está en el registro de la visita' : item.estado_pago === 'pagado' ? html`<span class="badge ok">Pagado</span>` : item.estado === 'cancelada' ? 'no se cobra (cancelada)' : html`<span class="badge danger">Pendiente de cobro</span>`}</p>` : ''}
         ${esTrabajo(item.tipo) && get('trabajos', item.trabajo_id) ? html`<p style="margin-top:6px"><a class="section-link" href="#/trabajos/${item.trabajo_id}">Ver el trabajo completo →</a></p>` : ''}
+        <div style="margin-top:6px">${autoria(item, 'Agendado')}</div>
         ${quickActions(c, { waText: `Hola ${c?.nombre || ''}! Te confirmo la visita del ${fdate(item.fecha)} a las ${item.hora} h.` })}
         <div class="btn-row" style="margin-top:12px">
           ${item.visita_id ? html`<a class="btn btn-sm btn-ghost" href="#/visitas/${item.visita_id}">Ver registro</a>` : html`<a class="btn btn-sm" href="#/visitas/nueva?agenda=${item.id}">${icon('check')}Registrar visita</a>`}

@@ -13,6 +13,7 @@ export default async function mas(root) {
     { href: '#/agenda/nueva', ic: 'clock', title: 'Programar visita', sub: 'Única o recurrente' },
     { href: '#/calculadora', ic: 'calc', title: 'Calculadora de químicos', sub: 'Corrección, agua verde, puesta a punto' },
     { href: '#/stock', ic: 'box', title: 'Stock y ventas', sub: bajos ? `${bajos} producto(s) con stock bajo` : 'Inventario, compras y ventas', badge: bajos ? 'warn' : '' },
+    { href: '#/actividad', ic: 'users', title: 'Actividad', sub: 'Quién agendó, registró o editó cada cosa' },
     { href: '#/teorico', ic: 'book', title: 'Teórico', sub: 'Problemas, química y rutinas (offline)' },
     { href: '#/ajustes', ic: 'settings', title: 'Ajustes', sub: st.state === 'sin_configurar' ? 'Iniciá sesión' : 'Cuenta, backup, rangos', badge: st.state === 'sin_configurar' || st.state === 'error' ? 'danger' : '' }
   ];

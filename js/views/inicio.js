@@ -8,11 +8,17 @@ import { periodRange, totals, delta, series, debts, PERIODOS } from '../domain/s
 import { forecast, describe, dayFor } from '../domain/weather.js';
 import { computeAlerts } from '../domain/alerts.js';
 import { incomeChart } from '../ui/charts.js';
-import { greeting, longDate, today, relDay, fullName, money, dayShort, fdatetime, capFirst } from '../util/format.js';
+import { greeting, longDate, today, relDay, fullName, money, dayShort, fdatetime, capFirst, num } from '../util/format.js';
 import { isConfigured } from '../data/api.js';
+import { usuarioActual } from '../data/supabase.js';
 import { tipoInfo, esTrabajo, etiquetaVisita } from '../domain/trabajos.js';
 
 let periodo = 'mes';
+
+const clave = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+/** El producto de stock de las pastillas triple acción de 200 g (cada unidad es un tubo). */
+const pastillas = () => all('stock').find((p) => clave(p.producto).includes('triple') && /200\s*g/.test(clave(p.producto)))
+  || all('stock').find((p) => clave(p.producto).includes('triple'));
 
 export default async function inicio(root, ctx) {
   let chart = null;
@@ -37,7 +43,7 @@ export default async function inicio(root, ctx) {
         <div class="waves-anim" aria-hidden="true"></div>
         <div class="hero-inner">
           <p class="hero-kicker">${capFirst(longDate(t))}</p>
-          <h1 class="hero-title">${greeting()}${cfg().negocio.titular ? `, ${cfg().negocio.titular.split(' ')[0]}` : ''}</h1>
+          <h1 class="hero-title">${greeting()}${(usuarioActual() || cfg().negocio.titular.split(' ')[0]) ? `, ${usuarioActual() || cfg().negocio.titular.split(' ')[0]}` : ''}</h1>
           <p class="hero-sub">${hoy.length ? `Hoy tenés ${hoy.length} visita${hoy.length > 1 ? 's' : ''}.` : 'Hoy no tenés visitas agendadas.'}</p>
         </div>
       </section>
@@ -56,6 +62,8 @@ export default async function inicio(root, ctx) {
         <div class="stack">${alerts.map((a) => html`<a class="alert ${a.level} alert-link" href="${a.href}">${icon(a.ic)}<div class="grow"><p class="alert-title">${a.title}</p><p>${a.text}</p></div>${icon('chevron', 'li-chevron')}</a>`)}</div>
       </section>` : ''}
 
+      ${stockPastillas()}
+
       <section class="section home-side" aria-labelledby="h-clima">
         <div class="section-head"><h2 class="section-title" id="h-clima">Clima · ${cfg().clima.ciudad}</h2>
           ${fc?.stale ? html`<span class="badge">Guardado ${fdatetime(new Date(fc.fetchedAt).toISOString())}</span>` : ''}</div>
@@ -72,6 +80,30 @@ export default async function inicio(root, ctx) {
       </div>
     `);
     drawChart();
+  }
+
+  /** Cuántos tubos de pastillas triple acción 200 g quedan: para saber de un vistazo si hay para ofrecer. */
+  function stockPastillas() {
+    const p = pastillas();
+    const head = html`<div class="section-head"><h2 class="section-title" id="h-pastillas">Pastillas triple acción</h2><a class="section-link" href="#/stock">Ver stock</a></div>`;
+    if (!p) {
+      return html`<section class="section home-side" aria-labelledby="h-pastillas">${head}
+        <a class="card tap" href="#/stock/nuevo"><p class="strong">Todavía no está cargado el producto</p><p class="small muted">Cargá «Pastillas triple acción 200 g» en Stock (unidad: tubo) para ver acá cuántos te quedan.</p></a></section>`;
+    }
+    const n = Number(p.cantidad) || 0;
+    const tubos = Math.max(0, n);
+    const bajo = p.umbral !== '' && n <= Number(p.umbral);
+    const [txt, badge] = tubos <= 0 ? ['Sin stock para ofrecer', 'danger'] : bajo ? ['Quedan pocos', 'warn'] : ['Hay para ofrecer', 'ok'];
+    return html`<section class="section home-side" aria-labelledby="h-pastillas">${head}
+      <a class="card tap stock-tile" href="#/stock/${p.id}">
+        <div class="row-between">
+          <div><p class="stat-label">${p.producto}</p>
+            <p class="stat-value" style="color:${tubos <= 0 ? 'var(--danger)' : 'inherit'}">${num(tubos, 0)} <span class="small muted" style="font-weight:400">${tubos === 1 ? 'tubo' : 'tubos'}</span></p></div>
+          <span class="badge ${badge}">${txt}</span>
+        </div>
+        ${n < 0 ? html`<p class="xsmall muted" style="margin-top:6px">${icon('alert')} El stock quedó en ${num(n, 0)}: se usaron más tubos de los cargados. Tocá para corregirlo.</p>` : ''}
+        ${p.precio !== '' ? html`<p class="xsmall muted" style="margin-top:4px">Precio de venta: ${money(p.precio)} el tubo</p>` : ''}
+      </a></section>`;
   }
 
   function destCard(a) {

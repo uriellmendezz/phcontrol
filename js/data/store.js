@@ -5,6 +5,7 @@
 import { idb } from './db.js';
 import { ENTITIES, normalize } from './schema.js';
 import { uid, today } from '../util/format.js';
+import { usuarioActual } from './supabase.js';
 
 export const bus = new EventTarget();
 export const emit = (type, detail) => bus.dispatchEvent(new CustomEvent(type, { detail }));
@@ -48,6 +49,9 @@ export async function save(entity, data) {
     id: data.id || uid(PREFIX[entity]),
     creado_en: prev?.creado_en || now,
     actualizado_en: now,
+    // Los registros de antes de que hubiera varios usuarios quedan sin autor de creación.
+    creado_por: prev ? (prev.creado_por || '') : usuarioActual(),
+    actualizado_por: usuarioActual(),
     eliminado: false
   });
   await idb.putWithQueue(entity, rec, { entity, id: rec.id, t: now });
@@ -69,7 +73,7 @@ export async function remove(entity, id) {
   const prev = cache[entity].get(id);
   if (!prev) return;
   const now = new Date().toISOString();
-  const rec = { ...prev, eliminado: true, actualizado_en: now };
+  const rec = { ...prev, eliminado: true, actualizado_en: now, actualizado_por: usuarioActual() };
   await idb.putWithQueue(entity, rec, { entity, id, t: now });
   cache[entity].set(id, rec);
   emit('change', { entity, id });

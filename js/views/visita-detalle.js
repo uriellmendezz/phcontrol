@@ -1,6 +1,6 @@
 import { html, mount, on, safeUrl } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
-import { meter, errorState, quickActions } from '../ui/components.js';
+import { meter, errorState, quickActions, autoria } from '../ui/components.js';
 import { get, save, remove } from '../data/store.js';
 import { settings } from '../data/settings.js';
 import { hydratePhotos } from '../data/photos.js';
@@ -80,7 +80,8 @@ export default async function visitaDetalle(root, ctx) {
         <div class="card"><p class="strong">${fullName(c)}</p><p class="card-sub">${c?.direccion || ''}</p>${quickActions(c)}</div>
       </section>
 
-      <div class="btn-row" style="margin-top:32px">
+      <div style="margin-top:24px">${autoria(v, 'Registrada')}</div>
+      <div class="btn-row" style="margin-top:12px">
         <a class="btn btn-ghost" href="#/visitas/${v.id}/editar">${icon('edit')}Editar</a>
         <button class="btn btn-danger" type="button" data-action="delete">${icon('trash')}Eliminar</button>
       </div>`);
